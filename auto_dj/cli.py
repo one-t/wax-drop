@@ -1,14 +1,19 @@
 import collections
+import itertools
+import queue
 import re
 import shutil
 import sys
+import threading
 import time
+import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
 import click
 
-from .config import CONFIG_PATH, load_config, sanitize_label
+from .config import CONFIG_PATH, Config, PlaylistEntry, load_config, sanitize_label
 from .db import StateDB
 from .downloader import download_track, make_filename, retag_album
 from .playlist import enumerate_playlist
@@ -35,6 +40,63 @@ DJay Pro setup:
   2. Select ~/Music/Auto DJ  (or your configured output_dir)
   New tracks appear after DJay Pro's next library scan.\
 """
+
+_SPIN_FRAMES = ["◐ ♩", "◓ ♪", "◑ ♫", "◒ ♬"]
+
+
+class _Status:
+    """Animated status line for terminal output during parallel downloads."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._remaining = 0
+        self._active = False
+        self._thread = None
+        self._tty = sys.stdout.isatty()
+
+    def start(self, remaining: int):
+        with self._lock:
+            self._remaining = remaining
+        if not self._tty:
+            return
+        self._active = True
+        self._thread = threading.Thread(target=self._spin, daemon=True)
+        self._thread.start()
+
+    def set(self, remaining: int):
+        with self._lock:
+            self._remaining = remaining
+
+    def _spin(self):
+        for frame in itertools.cycle(_SPIN_FRAMES):
+            if not self._active:
+                break
+            with self._lock:
+                n = self._remaining
+            label = "track" if n == 1 else "tracks"
+            sys.stdout.write(f"\r  {frame}  {n} {label} remaining   ")
+            sys.stdout.flush()
+            time.sleep(0.2)
+
+    def print(self, line: str):
+        with self._lock:
+            if self._tty:
+                sys.stdout.write("\r\033[K")
+            sys.stdout.write(line + "\n")
+            sys.stdout.flush()
+
+    def stop(self):
+        self._active = False
+        if self._thread:
+            self._thread.join(timeout=0.5)
+        if self._tty:
+            sys.stdout.write("\r\033[K")
+            sys.stdout.flush()
+
+
+def _label_from_url(url: str) -> str:
+    qs = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
+    return qs.get("list", [url])[0]
 
 
 def _check_deps():
@@ -97,20 +159,36 @@ def init():
 
 
 @main.command()
+@click.argument("urls", nargs=-1)
 @click.option("--limit", default=None, type=int, help="Max tracks to download (default: unlimited)")
-@click.option("--delay", default=None, type=float, help="Seconds between downloads (overrides config)")
+@click.option("--delay", default=None, type=float, help="Seconds between download starts (overrides config)")
 @click.option("--dry-run", is_flag=True, help="Show what would be downloaded without downloading")
-def sync(limit, delay, dry_run):
-    """Enumerate playlists and download new tracks."""
-    _check_deps()
-    config = load_config()
-    db = StateDB()
+@click.option("--workers", default=3, show_default=True, help="Parallel download workers")
+def sync(urls, limit, delay, dry_run, workers):
+    """Enumerate playlists and download new tracks.
 
+    Optionally pass one or more playlist URLs to sync without a config file:
+
+        auto-dj sync https://www.youtube.com/playlist?list=...
+    """
+    _check_deps()
+
+    if urls:
+        try:
+            config = load_config()
+        except (FileNotFoundError, ValueError):
+            config = Config(playlists=[])
+        playlists = [PlaylistEntry(url=u, label=_label_from_url(u)) for u in urls]
+    else:
+        config = load_config()
+        playlists = config.playlists
+
+    db = StateDB()
     effective_delay = delay if delay is not None else config.download_delay_seconds
     downloaded_count = 0
     enum_errors = 0
 
-    for playlist in config.playlists:
+    for playlist in playlists:
         click.echo(f"\nPlaylist: {playlist.label}")
 
         playlist_dir = config.output_dir / sanitize_label(playlist.label)
@@ -158,39 +236,68 @@ def sync(limit, delay, dry_run):
         pending = db.get_pending(playlist.url)
         click.echo(f"  Pending: {len(pending)}")
 
-        for row in pending:
-            if limit is not None and downloaded_count >= limit:
-                click.echo(f"\nLimit of {limit} reached. Run again to continue.")
-                return
+        if limit is not None:
+            pending = pending[:max(0, limit - downloaded_count)]
 
+        if not pending:
+            continue
+
+        if dry_run:
+            for row in pending:
+                click.echo(f"  ~ {row['title'][:60]}  (would download)")
+                downloaded_count += 1
+            continue
+
+        result_q: queue.Queue = queue.Queue()
+
+        def _worker(row, _playlist_dir=playlist_dir, _label=playlist.label, _info=video_info):
             video_id = row["video_id"]
             title = row["title"]
-            short_title = title[:60]
-
-            if dry_run:
-                click.echo(f"  ~ {short_title}  (would download)")
-                downloaded_count += 1
-                continue
-
-            click.echo(f"  ↓ {short_title}", nl=False)
-            sys.stdout.flush()
             t0 = time.time()
             try:
-                download_track(
-                    video_id, playlist_dir, playlist.label,
-                    prefetched_info=video_info.get(video_id),
-                )
-                db.mark_downloaded(video_id, playlist.url)
-                downloaded_count += 1
-                elapsed = int(time.time() - t0)
-                click.echo(f" ({elapsed}s)")
-                if effective_delay > 0:
+                download_track(video_id, _playlist_dir, _label, prefetched_info=_info.get(video_id))
+                result_q.put((video_id, title, True, int(time.time() - t0), None))
+            except Exception as exc:
+                result_q.put((video_id, title, False, 0, exc))
+
+        def _submit_all(_pending=list(pending), _executor=None):
+            for i, row in enumerate(_pending):
+                _executor.submit(_worker, row)
+                if effective_delay > 0 and i < len(_pending) - 1:
                     time.sleep(effective_delay)
-            except Exception as e:
-                db.mark_failed(video_id, playlist.url)
-                _log_error(video_id, str(e))
-                click.echo(" ✗")
-                click.echo(f"    {str(e)[:120]}", err=True)
+
+        status = _Status()
+        status.start(len(pending))
+        n_pending = len(pending)
+
+        with ThreadPoolExecutor(max_workers=workers) as executor:
+            submit_thread = threading.Thread(
+                target=_submit_all, kwargs={"_executor": executor}, daemon=True
+            )
+            submit_thread.start()
+
+            completed = 0
+            while completed < n_pending:
+                try:
+                    video_id, title, success, elapsed, error = result_q.get(timeout=0.5)
+                except queue.Empty:
+                    continue
+                completed += 1
+                status.set(n_pending - completed)
+                short_title = title[:60]
+                if success:
+                    db.mark_downloaded(video_id, playlist.url)
+                    downloaded_count += 1
+                    status.print(f"  ✓ {short_title} ({elapsed}s)")
+                else:
+                    db.mark_failed(video_id, playlist.url)
+                    _log_error(video_id, str(error))
+                    status.print(f"  ✗ {short_title}")
+                    status.print(f"    {str(error)[:120]}")
+
+            submit_thread.join()
+
+        status.stop()
 
     if dry_run:
         click.echo(f"\nWould download {downloaded_count} track(s).")

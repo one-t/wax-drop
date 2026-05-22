@@ -20,7 +20,7 @@ def enumerate_playlist(url: str) -> list[dict]:
     return [
         {
             "id": e["id"],
-            "title": e.get("title", e["id"]),
+            "title": e.get("title") or e["id"],
             "channel": e.get("channel") or e.get("uploader"),
             "thumbnail": e.get("thumbnail"),
         }
