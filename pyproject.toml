@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "auto-dj"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+    "click>=8.0",
+    "yt-dlp>=2024.1.0",
+    "mutagen>=1.47",
+]
+
+[project.scripts]
+auto-dj = "auto_dj.cli:main"
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["auto_dj*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

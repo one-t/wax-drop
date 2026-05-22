@@ -1,0 +1,372 @@
+import collections
+import re
+import shutil
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+import click
+
+from .config import CONFIG_PATH, load_config, sanitize_label
+from .db import StateDB
+from .downloader import download_track, make_filename, retag_album
+from .playlist import enumerate_playlist
+from .scheduler import PLIST_LABEL, PLIST_PATH, install_schedule, uninstall_schedule
+
+ERRORS_LOG = Path("~/.config/auto-dj/errors.log").expanduser()
+SYNC_LOG = Path("~/.config/auto-dj/sync.log").expanduser()
+
+SAMPLE_CONFIG = """\
+# auto-dj configuration
+# Add your YouTube playlists below.
+
+output_dir = "~/Music/Auto DJ"
+download_delay_seconds = 2
+
+[[playlist]]
+url = "https://www.youtube.com/playlist?list=YOUR_PLAYLIST_ID"
+label = "My Playlist"
+"""
+
+DJAY_SETUP = """\
+DJay Pro setup:
+  1. Open DJay Pro → Settings → Music Sources → Add Folder
+  2. Select ~/Music/Auto DJ  (or your configured output_dir)
+  New tracks appear after DJay Pro's next library scan.\
+"""
+
+
+def _check_deps():
+    missing = [tool for tool in ("yt-dlp", "ffmpeg") if not shutil.which(tool)]
+    if missing:
+        tools = ", ".join(missing)
+        click.echo(f"Error: Required tool(s) not found on PATH: {tools}", err=True)
+        click.echo("Install with: brew install yt-dlp ffmpeg", err=True)
+        sys.exit(1)
+
+
+def _log_error(identifier: str, message: str):
+    ERRORS_LOG.parent.mkdir(parents=True, exist_ok=True)
+    timestamp = datetime.now(timezone.utc).isoformat()
+    with open(ERRORS_LOG, "a") as f:
+        f.write(f"[{timestamp}] {identifier}: {message}\n")
+
+
+def _notify(message: str):
+    import subprocess
+    subprocess.run(
+        ["osascript", "-e", f'display notification "{message}" with title "auto-dj"'],
+        capture_output=True,
+    )
+
+
+def _tail(path: Path, n: int) -> list[str]:
+    with open(path) as f:
+        return list(collections.deque(f, maxlen=n))
+
+
+def _follow(path: Path, n: int):
+    with open(path) as f:
+        for line in collections.deque(f, maxlen=n):
+            click.echo(line, nl=False)
+        while True:
+            line = f.readline()
+            if line:
+                click.echo(line, nl=False)
+            else:
+                time.sleep(0.1)
+
+
+@click.group()
+def main():
+    """auto-dj: sync YouTube playlists to a local folder for DJay Pro."""
+
+
+@main.command()
+def init():
+    """Create a sample config file if none exists."""
+    if CONFIG_PATH.exists():
+        click.echo(f"Config already exists at {CONFIG_PATH}")
+        return
+    CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
+    CONFIG_PATH.write_text(SAMPLE_CONFIG)
+    click.echo(f"Created config at {CONFIG_PATH}")
+    click.echo("Edit it to add your YouTube playlist URLs, then run: auto-dj sync\n")
+    click.echo(DJAY_SETUP)
+
+
+@main.command()
+@click.option("--limit", default=None, type=int, help="Max tracks to download (default: unlimited)")
+@click.option("--delay", default=None, type=float, help="Seconds between downloads (overrides config)")
+@click.option("--dry-run", is_flag=True, help="Show what would be downloaded without downloading")
+def sync(limit, delay, dry_run):
+    """Enumerate playlists and download new tracks."""
+    _check_deps()
+    config = load_config()
+    db = StateDB()
+
+    effective_delay = delay if delay is not None else config.download_delay_seconds
+    downloaded_count = 0
+    enum_errors = 0
+
+    for playlist in config.playlists:
+        click.echo(f"\nPlaylist: {playlist.label}")
+
+        playlist_dir = config.output_dir / sanitize_label(playlist.label)
+
+        stored_label = db.get_label(playlist.url)
+        label_changed = stored_label is not None and stored_label != playlist.label
+        if label_changed:
+            old_dir = config.output_dir / sanitize_label(stored_label)
+            if old_dir.exists() and not playlist_dir.exists():
+                old_dir.rename(playlist_dir)
+                click.echo(f"  Renamed folder: {sanitize_label(stored_label)} → {sanitize_label(playlist.label)}")
+
+        playlist_dir.mkdir(parents=True, exist_ok=True)
+
+        if label_changed:
+            retagged = 0
+            for row in db.get_downloaded(playlist.url):
+                path = playlist_dir / make_filename(row["video_id"], row["title"])
+                if path.exists():
+                    retag_album(path, playlist.label)
+                    retagged += 1
+            if retagged:
+                click.echo(f"  Retagged {retagged} track(s) with new label")
+
+        db.set_label(playlist.url, playlist.label)
+
+        click.echo("  Enumerating playlist...")
+        try:
+            videos = enumerate_playlist(playlist.url)
+        except Exception as e:
+            enum_errors += 1
+            click.echo(f"  Error: {e}", err=True)
+            _log_error(playlist.url, str(e))
+            continue
+
+        if playlist.max_tracks > 0:
+            videos = videos[-playlist.max_tracks:]
+
+        click.echo(f"  Found {len(videos)} videos")
+
+        video_info = {v["id"]: v for v in videos}
+        for video in videos:
+            db.upsert_video(video["id"], playlist.url, video["title"])
+
+        pending = db.get_pending(playlist.url)
+        click.echo(f"  Pending: {len(pending)}")
+
+        for row in pending:
+            if limit is not None and downloaded_count >= limit:
+                click.echo(f"\nLimit of {limit} reached. Run again to continue.")
+                return
+
+            video_id = row["video_id"]
+            title = row["title"]
+            short_title = title[:60]
+
+            if dry_run:
+                click.echo(f"  ~ {short_title}  (would download)")
+                downloaded_count += 1
+                continue
+
+            click.echo(f"  ↓ {short_title}", nl=False)
+            sys.stdout.flush()
+            t0 = time.time()
+            try:
+                download_track(
+                    video_id, playlist_dir, playlist.label,
+                    prefetched_info=video_info.get(video_id),
+                )
+                db.mark_downloaded(video_id, playlist.url)
+                downloaded_count += 1
+                elapsed = int(time.time() - t0)
+                click.echo(f" ({elapsed}s)")
+                if effective_delay > 0:
+                    time.sleep(effective_delay)
+            except Exception as e:
+                db.mark_failed(video_id, playlist.url)
+                _log_error(video_id, str(e))
+                click.echo(" ✗")
+                click.echo(f"    {str(e)[:120]}", err=True)
+
+    if dry_run:
+        click.echo(f"\nWould download {downloaded_count} track(s).")
+    elif downloaded_count == 0:
+        if enum_errors:
+            click.echo(f"\n{enum_errors} playlist(s) failed to enumerate — library may not be current.")
+        else:
+            click.echo("\nLibrary is up to date.")
+    else:
+        click.echo(f"\nDownloaded {downloaded_count} track(s).")
+        if enum_errors:
+            click.echo(f"Warning: {enum_errors} playlist(s) failed to enumerate.")
+        _notify(f"Sync complete: {downloaded_count} new track(s) added")
+
+
+@main.command()
+@click.option("--playlist", "playlist_label", default=None, help="Playlist label to retry (default: all)")
+def retry(playlist_label):
+    """Reset failed downloads to pending."""
+    config = load_config()
+    db = StateDB()
+
+    if playlist_label:
+        needle = playlist_label.lower()
+        matching = [p for p in config.playlists if p.label.lower().startswith(needle)]
+        if not matching:
+            valid = ", ".join(p.label for p in config.playlists)
+            click.echo(f'No playlist matching "{playlist_label}".', err=True)
+            click.echo(f"Known playlists: {valid}", err=True)
+            sys.exit(1)
+        for p in matching:
+            db.reset_failed(p.url)
+        labels = ", ".join(p.label for p in matching)
+        click.echo(f"Reset failed tracks for: {labels}")
+    else:
+        db.reset_failed()
+        click.echo("Reset all failed tracks to pending.")
+
+    click.echo("Run 'auto-dj sync' to download them.")
+
+
+@main.command()
+def status():
+    """Show per-playlist download status."""
+    config = load_config()
+    db = StateDB()
+
+    counts = {r["playlist_id"]: r for r in db.get_counts()}
+
+    any_synced = any(counts.get(p.url) for p in config.playlists)
+    if not any_synced:
+        click.echo("No playlists synced yet. Run 'auto-dj sync' to get started.")
+        return
+
+    click.echo(f"{'Playlist':<30} {'Total':>6} {'Done':>6} {'Pending':>8} {'Failed':>7}")
+    click.echo("-" * 62)
+
+    for playlist in config.playlists:
+        row = counts.get(playlist.url)
+        if row:
+            click.echo(
+                f"{playlist.label:<30} {row['total']:>6} {row['downloaded']:>6} "
+                f"{row['pending']:>8} {row['failed']:>7}"
+            )
+        else:
+            click.echo(f"{playlist.label:<30} {'(not synced yet)':>36}")
+
+
+@main.command()
+@click.option("--follow", "-f", is_flag=True, help="Stream new output in real time")
+@click.option("--lines", "-n", default=50, show_default=True, help="Lines to show per file")
+def logs(follow, lines):
+    """Show sync and error logs."""
+    if follow:
+        if not SYNC_LOG.exists():
+            click.echo("No sync log yet — run 'auto-dj sync' first.", err=True)
+            sys.exit(1)
+        _follow(SYNC_LOG, lines)
+    else:
+        for log_file, label in [(SYNC_LOG, "sync.log"), (ERRORS_LOG, "errors.log")]:
+            if log_file.exists():
+                click.echo(f"\n=== {label} (last {lines} lines) ===")
+                for line in _tail(log_file, lines):
+                    click.echo(line, nl=False)
+            else:
+                click.echo(f"\n=== {label} (no entries yet) ===")
+
+
+@main.command()
+@click.option("--yes", "-y", is_flag=True, help="Delete without confirmation prompts")
+def prune(yes):
+    """Remove MP3s for videos no longer in their source playlist."""
+    config = load_config()
+    deleted = 0
+
+    for playlist in config.playlists:
+        safe_label = sanitize_label(playlist.label)
+        playlist_dir = config.output_dir / safe_label
+
+        if not playlist_dir.exists():
+            click.echo(f"\nPlaylist: {playlist.label} (directory not found, skipping)")
+            continue
+
+        click.echo(f"\nPlaylist: {playlist.label}")
+        click.echo(f"  Checking against live playlist...")
+        try:
+            videos = enumerate_playlist(playlist.url)
+        except Exception as e:
+            click.echo(f"  Error: {e}", err=True)
+            continue
+
+        live_ids = {v["id"] for v in videos}
+
+        for mp3 in sorted(playlist_dir.glob("*.mp3")):
+            video_id = mp3.stem.split("_")[0]
+            if video_id not in live_ids:
+                if yes or click.confirm(f"  Delete orphan: {mp3.name}?"):
+                    mp3.unlink()
+                    deleted += 1
+                    click.echo(f"  Deleted: {mp3.name}")
+
+    click.echo(f"\nPruned {deleted} file(s).")
+
+
+@main.group()
+def schedule():
+    """Manage the automatic sync schedule."""
+
+
+@schedule.command("install")
+@click.option("--hour", default=3, show_default=True, help="Hour of day to run (0-23)")
+def schedule_install(hour):
+    """Install a launchd schedule to run sync daily."""
+    if not 0 <= hour <= 23:
+        click.echo("Error: --hour must be between 0 and 23", err=True)
+        sys.exit(1)
+    try:
+        install_schedule(hour)
+        click.echo(f"Schedule installed: sync runs daily at {hour:02d}:00")
+        click.echo(f"Logs: {SYNC_LOG}")
+    except Exception as e:
+        click.echo(f"Error: {e}", err=True)
+        sys.exit(1)
+
+
+@schedule.command("remove")
+def schedule_remove():
+    """Remove the launchd sync schedule."""
+    try:
+        uninstall_schedule()
+        click.echo("Schedule removed.")
+    except Exception as e:
+        click.echo(f"Error: {e}", err=True)
+        sys.exit(1)
+
+
+@schedule.command("status")
+def schedule_status():
+    """Show whether the sync schedule is active."""
+    import subprocess
+    if not PLIST_PATH.exists():
+        click.echo("No schedule installed. Run 'auto-dj schedule install' to set one up.")
+        return
+
+    result = subprocess.run(
+        ["launchctl", "list", PLIST_LABEL],
+        capture_output=True, text=True,
+    )
+    loaded = result.returncode == 0
+
+    hour_match = re.search(
+        r'<key>Hour</key>\s*<integer>(\d+)</integer>',
+        PLIST_PATH.read_text(),
+    )
+    hour = f"{int(hour_match.group(1)):02d}:00" if hour_match else "?"
+
+    state = "active" if loaded else "installed but not loaded"
+    click.echo(f"Schedule {state}: daily at {hour}")
+    click.echo(f"Logs: {SYNC_LOG}")

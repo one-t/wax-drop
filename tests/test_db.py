@@ -1,0 +1,85 @@
+import tempfile
+from pathlib import Path
+
+import pytest
+
+from auto_dj.db import StateDB
+
+
+@pytest.fixture
+def db():
+    with tempfile.TemporaryDirectory() as tmpdir:
+        yield StateDB(Path(tmpdir) / "test.db")
+
+
+def test_upsert_adds_pending(db):
+    db.upsert_video("v1", "pl1", "Track One")
+    pending = db.get_pending("pl1")
+    assert len(pending) == 1
+    assert pending[0]["video_id"] == "v1"
+    assert pending[0]["title"] == "Track One"
+
+
+def test_mark_downloaded_removes_from_pending(db):
+    db.upsert_video("v1", "pl1", "Track One")
+    db.mark_downloaded("v1", "pl1")
+    assert db.get_pending("pl1") == []
+
+
+def test_mark_failed_removes_from_pending(db):
+    db.upsert_video("v1", "pl1", "Track One")
+    db.mark_failed("v1", "pl1")
+    assert db.get_pending("pl1") == []
+
+
+def test_upsert_does_not_reset_downloaded_status(db):
+    db.upsert_video("v1", "pl1", "Track One")
+    db.mark_downloaded("v1", "pl1")
+    db.upsert_video("v1", "pl1", "Track One")  # second upsert must not reset to pending
+    assert db.get_pending("pl1") == []
+
+
+def test_pending_is_playlist_scoped(db):
+    db.upsert_video("v1", "pl1", "Track One")
+    db.upsert_video("v1", "pl2", "Track One")
+    assert len(db.get_pending("pl1")) == 1
+    assert len(db.get_pending("pl2")) == 1
+
+
+def test_get_counts(db):
+    db.upsert_video("v1", "pl1", "Track One")
+    db.upsert_video("v2", "pl1", "Track Two")
+    db.upsert_video("v3", "pl1", "Track Three")
+    db.mark_downloaded("v1", "pl1")
+    db.mark_failed("v2", "pl1")
+
+    counts = {r["playlist_id"]: r for r in db.get_counts()}
+    row = counts["pl1"]
+    assert row["total"] == 3
+    assert row["downloaded"] == 1
+    assert row["pending"] == 1
+    assert row["failed"] == 1
+
+
+def test_reset_failed_requeues(db):
+    db.upsert_video("v1", "pl1", "Track One")
+    db.mark_failed("v1", "pl1")
+    db.reset_failed()
+    assert len(db.get_pending("pl1")) == 1
+
+
+def test_reset_failed_scoped_to_playlist(db):
+    db.upsert_video("v1", "pl1", "Track One")
+    db.upsert_video("v2", "pl2", "Track Two")
+    db.mark_failed("v1", "pl1")
+    db.mark_failed("v2", "pl2")
+    db.reset_failed("pl1")
+    assert len(db.get_pending("pl1")) == 1
+    assert len(db.get_pending("pl2")) == 0  # pl2 still failed
+
+
+def test_upsert_updates_stale_title(db):
+    db.upsert_video("v1", "pl1", "Old Title")
+    db.upsert_video("v1", "pl1", "New Title")
+    pending = db.get_pending("pl1")
+    assert pending[0]["title"] == "New Title"

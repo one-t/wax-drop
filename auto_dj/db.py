@@ -1,0 +1,111 @@
+import sqlite3
+from datetime import datetime, timezone
+from pathlib import Path
+
+DB_PATH = Path("~/.config/auto-dj/state.db").expanduser()
+
+
+class StateDB:
+    def __init__(self, path: Path = DB_PATH):
+        self.path = path
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self._init_schema()
+
+    def _conn(self) -> sqlite3.Connection:
+        conn = sqlite3.connect(self.path)
+        conn.row_factory = sqlite3.Row
+        return conn
+
+    def _init_schema(self):
+        with self._conn() as conn:
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS videos (
+                    video_id      TEXT NOT NULL,
+                    playlist_id   TEXT NOT NULL,
+                    title         TEXT NOT NULL,
+                    status        TEXT NOT NULL DEFAULT 'pending',
+                    downloaded_at TEXT,
+                    PRIMARY KEY (video_id, playlist_id)
+                )
+            """)
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS playlists (
+                    playlist_id TEXT PRIMARY KEY,
+                    label       TEXT NOT NULL
+                )
+            """)
+
+    def upsert_video(self, video_id: str, playlist_id: str, title: str):
+        with self._conn() as conn:
+            conn.execute("""
+                INSERT INTO videos (video_id, playlist_id, title, status)
+                VALUES (?, ?, ?, 'pending')
+                ON CONFLICT (video_id, playlist_id) DO UPDATE SET title = excluded.title
+            """, (video_id, playlist_id, title))
+
+    def get_pending(self, playlist_id: str) -> list[sqlite3.Row]:
+        with self._conn() as conn:
+            return conn.execute("""
+                SELECT video_id, title FROM videos
+                WHERE playlist_id = ? AND status = 'pending'
+                ORDER BY rowid
+            """, (playlist_id,)).fetchall()
+
+    def mark_downloaded(self, video_id: str, playlist_id: str):
+        now = datetime.now(timezone.utc).isoformat()
+        with self._conn() as conn:
+            conn.execute("""
+                UPDATE videos SET status = 'downloaded', downloaded_at = ?
+                WHERE video_id = ? AND playlist_id = ?
+            """, (now, video_id, playlist_id))
+
+    def mark_failed(self, video_id: str, playlist_id: str):
+        with self._conn() as conn:
+            conn.execute("""
+                UPDATE videos SET status = 'failed'
+                WHERE video_id = ? AND playlist_id = ?
+            """, (video_id, playlist_id))
+
+    def reset_failed(self, playlist_id: str | None = None):
+        with self._conn() as conn:
+            if playlist_id:
+                conn.execute(
+                    "UPDATE videos SET status = 'pending' WHERE status = 'failed' AND playlist_id = ?",
+                    (playlist_id,),
+                )
+            else:
+                conn.execute("UPDATE videos SET status = 'pending' WHERE status = 'failed'")
+
+    def get_label(self, playlist_id: str) -> str | None:
+        with self._conn() as conn:
+            row = conn.execute(
+                "SELECT label FROM playlists WHERE playlist_id = ?", (playlist_id,)
+            ).fetchone()
+            return row["label"] if row else None
+
+    def set_label(self, playlist_id: str, label: str):
+        with self._conn() as conn:
+            conn.execute("""
+                INSERT INTO playlists (playlist_id, label) VALUES (?, ?)
+                ON CONFLICT (playlist_id) DO UPDATE SET label = excluded.label
+            """, (playlist_id, label))
+
+    def get_downloaded(self, playlist_id: str) -> list[sqlite3.Row]:
+        with self._conn() as conn:
+            return conn.execute("""
+                SELECT video_id, title FROM videos
+                WHERE playlist_id = ? AND status = 'downloaded'
+            """, (playlist_id,)).fetchall()
+
+    def get_counts(self) -> list[sqlite3.Row]:
+        with self._conn() as conn:
+            return conn.execute("""
+                SELECT
+                    playlist_id,
+                    COUNT(*) AS total,
+                    SUM(status = 'downloaded') AS downloaded,
+                    SUM(status = 'pending') AS pending,
+                    SUM(status = 'failed') AS failed
+                FROM videos
+                GROUP BY playlist_id
+            """).fetchall()
