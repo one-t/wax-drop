@@ -85,6 +85,13 @@ class StateDB:
                     (new_status, row["video_id"], playlist_id),
                 )
 
+    def forget_video(self, video_id: str, playlist_id: str):
+        with self._conn() as conn:
+            conn.execute(
+                "DELETE FROM videos WHERE video_id = ? AND playlist_id = ?",
+                (video_id, playlist_id),
+            )
+
     def reset_failed(self, playlist_id: str | None = None):
         with self._conn() as conn:
             if playlist_id:

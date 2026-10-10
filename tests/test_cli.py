@@ -163,3 +163,68 @@ def test_missing_config_exits_with_message(tmp_path):
     assert result.exit_code == 1
     assert "auto-dj init" in result.output
     assert "Traceback" not in result.output
+
+
+def test_pruned_video_is_redownloaded_when_readded(env):
+    env.playlist = _videos("aaaaaaaaaaa")
+    run("sync")
+    env.playlist = []
+    run("sync")
+    run("prune", "--yes")
+    assert not (env.config.output_dir / "House" / "aaaaaaaaaaa_x.mp3").exists()
+
+    env.playlist = _videos("aaaaaaaaaaa")
+    run("sync")
+    assert env.downloaded == ["aaaaaaaaaaa", "aaaaaaaaaaa"]
+
+
+def test_first_sync_prints_djay_setup(env):
+    env.playlist = _videos("aaaaaaaaaaa")
+    assert "DJay Pro setup" in run("sync").output
+    assert "DJay Pro setup" not in run("sync").output
+
+
+def test_notify_skipped_off_macos():
+    with patch("sys.platform", "win32"), patch("subprocess.run") as sub:
+        cli._notify("hi")
+    sub.assert_not_called()
+
+
+def test_missing_deps_hint_on_windows():
+    with patch("sys.platform", "win32"), patch("shutil.which", return_value=None):
+        result = run("sync")
+    assert result.exit_code == 1
+    assert "winget install yt-dlp.yt-dlp Gyan.FFmpeg" in result.output
+
+
+def test_error_log_written_as_utf8(tmp_path):
+    with patch.object(cli, "ERRORS_LOG", tmp_path / "errors.log"), \
+         patch.object(cli, "open", create=True, wraps=open) as spy:
+        cli._log_error("vid", "Sigur Rós ✓")
+    assert spy.call_args.kwargs.get("encoding") == "utf-8"
+    assert "Sigur Rós ✓" in (tmp_path / "errors.log").read_text(encoding="utf-8")
+
+
+def test_fix_art_backfills_missing_only(env):
+    from tests.test_downloader import make_mp3
+    from auto_dj import downloader
+
+    playlist_dir = env.config.output_dir / "House"
+    playlist_dir.mkdir(parents=True)
+    bare = make_mp3(playlist_dir / "aaaaaaaaaaa_One.mp3")
+    make_mp3(playlist_dir / "aaaaaaaaaaa.mp3")  # in-progress temp file: must be ignored
+    with patch.object(downloader, "_fetch_art", return_value=(b"img", "image/jpeg")) as fetch:
+        result = run("fix-art")
+        assert result.exit_code == 0, result.output
+        assert "Updated 1" in result.output
+        run("fix-art")
+    assert fetch.call_count == 1
+    from mutagen.id3 import ID3
+    assert ID3(bare).getall("APIC")
+
+
+def test_schedule_status_command():
+    with patch.object(cli, "schedule_status", return_value=(True, "06:00")):
+        result = run("schedule", "status")
+    assert result.exit_code == 0, result.output
+    assert "Schedule active: daily at 06:00" in result.output

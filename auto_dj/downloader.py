@@ -50,11 +50,10 @@ def _embed_metadata(path: Path, title: str, artist: str, album: str, thumbnail_u
     audio.tags["TALB"] = TALB(encoding=3, text=album)
     if thumbnail_url:
         try:
-            with urllib.request.urlopen(thumbnail_url, timeout=10) as resp:
-                image_data = resp.read()
+            image_data, mime = _fetch_art(thumbnail_url)
             audio.tags["APIC"] = APIC(
                 encoding=3,
-                mime="image/jpeg",
+                mime=mime,
                 type=3,
                 desc="Cover",
                 data=image_data,
@@ -62,6 +61,30 @@ def _embed_metadata(path: Path, title: str, artist: str, album: str, thumbnail_u
         except Exception:
             pass  # cover art is optional; missing thumbnail should not block the download
     audio.save()
+
+
+def hqdefault_url(video_id: str) -> str:
+    """Thumbnail URL that exists for every YouTube video and is always JPEG."""
+    return f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg"
+
+
+def _fetch_art(url: str) -> tuple[bytes, str]:
+    with urllib.request.urlopen(url, timeout=10) as resp:
+        mime = resp.headers.get_content_type()
+        return resp.read(), mime if mime.startswith("image/") else "image/jpeg"
+
+
+def add_missing_art(path: Path, video_id: str) -> bool:
+    """Embed the video's thumbnail if the MP3 has no cover art. Return True if art was added."""
+    audio = MP3(path, ID3=ID3)
+    if audio.tags is None:
+        audio.add_tags()
+    elif audio.tags.getall("APIC"):
+        return False
+    image_data, mime = _fetch_art(hqdefault_url(video_id))
+    audio.tags["APIC"] = APIC(encoding=3, mime=mime, type=3, desc="Cover", data=image_data)
+    audio.save()
+    return True
 
 
 def retag_album(path: Path, album: str):
@@ -114,7 +137,7 @@ def download_track(
         raise RuntimeError(result.stderr.strip())
 
     temp_path = output_dir / f"{video_id}.mp3"
-    temp_path.rename(final_path)
+    temp_path.replace(final_path)
 
     _embed_metadata(final_path, title=tag_title, artist=tag_artist, album=playlist_label, thumbnail_url=thumbnail_url)
     _tag_bpm(final_path)

@@ -80,3 +80,13 @@ def test_enumerate_playlist_handles_warning_prefix():
     with patch("subprocess.run", return_value=_mock_run(fake_output)):
         videos = enumerate_playlist("https://www.youtube.com/playlist?list=test")
     assert len(videos) == 1
+
+
+def test_enumerate_playlist_falls_back_to_hqdefault_thumbnail():
+    # Real flat-playlist entries have "thumbnails" (a list) but no "thumbnail".
+    fake_output = json.dumps({
+        "entries": [{"id": "abc123", "title": "T", "thumbnails": [{"url": "https://x/small.jpg"}]}]
+    })
+    with patch("subprocess.run", return_value=_mock_run(fake_output)):
+        videos = enumerate_playlist("https://www.youtube.com/playlist?list=test")
+    assert videos[0]["thumbnail"] == "https://i.ytimg.com/vi/abc123/hqdefault.jpg"

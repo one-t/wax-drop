@@ -1,7 +1,6 @@
 import collections
 import itertools
 import queue
-import re
 import shutil
 import sys
 import threading
@@ -16,9 +15,9 @@ import click
 
 from .config import CONFIG_PATH, Config, PlaylistEntry, load_config, sanitize_label
 from .db import StateDB
-from .downloader import download_track, make_filename, retag_album
+from .downloader import add_missing_art, download_track, make_filename, retag_album
 from .playlist import enumerate_playlist
-from .scheduler import PLIST_LABEL, PLIST_PATH, install_schedule, uninstall_schedule
+from .scheduler import install_schedule, schedule_status, uninstall_schedule
 
 ERRORS_LOG = Path("~/.config/auto-dj/errors.log").expanduser()
 SYNC_LOG = Path("~/.config/auto-dj/sync.log").expanduser()
@@ -105,7 +104,11 @@ def _check_deps():
     if missing:
         tools = ", ".join(missing)
         click.echo(f"Error: Required tool(s) not found on PATH: {tools}", err=True)
-        click.echo("Install with: brew install yt-dlp ffmpeg", err=True)
+        if sys.platform == "win32":
+            hint = "winget install yt-dlp.yt-dlp Gyan.FFmpeg"
+        else:
+            hint = "brew install yt-dlp ffmpeg"
+        click.echo(f"Install with: {hint}", err=True)
         sys.exit(1)
 
 
@@ -120,11 +123,13 @@ def _load_config_or_exit() -> Config:
 def _log_error(identifier: str, message: str):
     ERRORS_LOG.parent.mkdir(parents=True, exist_ok=True)
     timestamp = datetime.now(timezone.utc).isoformat()
-    with open(ERRORS_LOG, "a") as f:
+    with open(ERRORS_LOG, "a", encoding="utf-8") as f:
         f.write(f"[{timestamp}] {identifier}: {message}\n")
 
 
 def _notify(message: str):
+    if sys.platform != "darwin":
+        return
     import subprocess
     subprocess.run(
         ["osascript", "-e", f'display notification "{message}" with title "auto-dj"'],
@@ -133,12 +138,12 @@ def _notify(message: str):
 
 
 def _tail(path: Path, n: int) -> list[str]:
-    with open(path) as f:
+    with open(path, encoding="utf-8", errors="replace") as f:
         return list(collections.deque(f, maxlen=n))
 
 
 def _follow(path: Path, n: int):
-    with open(path) as f:
+    with open(path, encoding="utf-8", errors="replace") as f:
         for line in collections.deque(f, maxlen=n):
             click.echo(line, nl=False)
         while True:
@@ -196,6 +201,7 @@ def sync(urls, limit, delay, dry_run, workers):
     effective_delay = delay if delay is not None else config.download_delay_seconds
     downloaded_count = 0
     enum_errors = 0
+    first_run = not config.output_dir.exists()
 
     for playlist in playlists:
         click.echo(f"\nPlaylist: {playlist.label}")
@@ -211,6 +217,9 @@ def sync(urls, limit, delay, dry_run, workers):
                 click.echo(f"  Renamed folder: {sanitize_label(stored_label)} → {sanitize_label(playlist.label)}")
 
         playlist_dir.mkdir(parents=True, exist_ok=True)
+        if first_run:
+            click.echo(DJAY_SETUP)
+            first_run = False
 
         if label_changed:
             retagged = 0
@@ -404,6 +413,7 @@ def logs(follow, lines):
 def prune(yes):
     """Remove MP3s for videos no longer in their source playlist."""
     config = _load_config_or_exit()
+    db = StateDB()
     deleted = 0
 
     for playlist in config.playlists:
@@ -429,10 +439,37 @@ def prune(yes):
             if video_id not in live_ids:
                 if yes or click.confirm(f"  Delete orphan: {mp3.name}?"):
                     mp3.unlink()
+                    db.forget_video(video_id, playlist.url)
                     deleted += 1
                     click.echo(f"  Deleted: {mp3.name}")
 
     click.echo(f"\nPruned {deleted} file(s).")
+
+
+@main.command("fix-art")
+@click.option("--workers", default=8, show_default=True, help="Parallel thumbnail downloads")
+def fix_art(workers):
+    """Embed missing cover art into already-downloaded MP3s."""
+    config = _load_config_or_exit()
+    files = []
+    for playlist in config.playlists:
+        playlist_dir = config.output_dir / sanitize_label(playlist.label)
+        if playlist_dir.exists():
+            # "<11-char id>_<title>.mp3" only; skips "<id>.mp3" temp files from a running sync
+            files += [p for p in playlist_dir.glob("*.mp3") if p.stem[11:12] == "_"]
+
+    click.echo(f"Checking {len(files)} file(s)...")
+    updated = failed = 0
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+        futures = {executor.submit(add_missing_art, p, p.stem[:11]): p for p in files}
+        for future in futures:
+            try:
+                updated += future.result()
+            except Exception as e:
+                failed += 1
+                _log_error(futures[future].stem[:11], f"cover art: {e}")
+
+    click.echo(f"Updated {updated} file(s); {failed} failed (see {ERRORS_LOG}).")
 
 
 @main.group()
@@ -443,7 +480,7 @@ def schedule():
 @schedule.command("install")
 @click.option("--hour", default=3, show_default=True, help="Hour of day to run (0-23)")
 def schedule_install(hour):
-    """Install a launchd schedule to run sync daily."""
+    """Install a daily sync schedule (launchd on macOS, Task Scheduler on Windows)."""
     if not 0 <= hour <= 23:
         click.echo("Error: --hour must be between 0 and 23", err=True)
         sys.exit(1)
@@ -458,7 +495,7 @@ def schedule_install(hour):
 
 @schedule.command("remove")
 def schedule_remove():
-    """Remove the launchd sync schedule."""
+    """Remove the sync schedule."""
     try:
         uninstall_schedule()
         click.echo("Schedule removed.")
@@ -468,25 +505,14 @@ def schedule_remove():
 
 
 @schedule.command("status")
-def schedule_status():
+def show_schedule_status():
     """Show whether the sync schedule is active."""
-    import subprocess
-    if not PLIST_PATH.exists():
+    status = schedule_status()
+    if status is None:
         click.echo("No schedule installed. Run 'auto-dj schedule install' to set one up.")
         return
 
-    result = subprocess.run(
-        ["launchctl", "list", PLIST_LABEL],
-        capture_output=True, text=True,
-    )
-    loaded = result.returncode == 0
-
-    hour_match = re.search(
-        r'<key>Hour</key>\s*<integer>(\d+)</integer>',
-        PLIST_PATH.read_text(),
-    )
-    hour = f"{int(hour_match.group(1)):02d}:00" if hour_match else "?"
-
-    state = "active" if loaded else "installed but not loaded"
+    active, hour = status
+    state = "active" if active else "installed but not loaded"
     click.echo(f"Schedule {state}: daily at {hour}")
     click.echo(f"Logs: {SYNC_LOG}")

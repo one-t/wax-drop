@@ -21,7 +21,7 @@ class Config:
 
 
 def sanitize_label(label: str) -> str:
-    safe = re.sub(r'[/\\]', '-', label)
+    safe = re.sub(r'[/\\:*?"<>|]', '-', label)
     safe = re.sub(r'\.\.+', '.', safe)
     safe = safe.strip('. ')
     return safe or "playlist"
