@@ -228,3 +228,10 @@ def test_schedule_status_command():
         result = run("schedule", "status")
     assert result.exit_code == 0, result.output
     assert "Schedule active: daily at 06:00" in result.output
+
+
+def test_all_downloads_failing_is_reported(env):
+    env.playlist = _videos("bad00000000", "bad11111111")
+    output = run("sync").output
+    assert "Library is up to date" not in output
+    assert "2 download(s) failed" in output

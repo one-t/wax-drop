@@ -51,3 +51,51 @@ def test_download_overwrites_existing_final_file(tmp_path):
          patch.object(downloader, "_tag_bpm"):
         downloader.download_track("abcdefghijk", tmp_path, "L", prefetched_info=info)
     assert final.read_bytes() == b"new"
+
+
+def _run_results(tmp_path, *stderrs):
+    """subprocess.run side effect: fail with each stderr in turn; None means succeed."""
+    results = iter(stderrs)
+
+    def fake_ytdlp(*args, **kwargs):
+        err = next(results)
+        if err is None:
+            (tmp_path / "abcdefghijk.mp3").write_bytes(b"new")
+            return MagicMock(returncode=0, stderr="")
+        return MagicMock(returncode=1, stderr=err)
+    return fake_ytdlp
+
+
+def _download(tmp_path, *stderrs):
+    info = {"title": "Title", "channel": "C", "thumbnail": None}
+    with patch("subprocess.run", side_effect=_run_results(tmp_path, *stderrs)) as run, \
+         patch.object(downloader.time, "sleep") as sleep, \
+         patch.object(downloader, "_embed_metadata"), \
+         patch.object(downloader, "_tag_bpm"):
+        try:
+            downloader.download_track("abcdefghijk", tmp_path, "L", prefetched_info=info)
+            error = None
+        except RuntimeError as e:
+            error = e
+    return run.call_count, [c.args[0] for c in sleep.call_args_list], error
+
+
+FORBIDDEN = "ERROR: unable to download video data: HTTP Error 403: Forbidden"
+
+
+def test_403_then_success_is_retried(tmp_path):
+    calls, sleeps, error = _download(tmp_path, FORBIDDEN, None)
+    assert (calls, sleeps, error) == (2, [5], None)
+    assert (tmp_path / "abcdefghijk_Title.mp3").read_bytes() == b"new"
+
+
+def test_persistent_403_gives_up_after_three_attempts(tmp_path):
+    calls, sleeps, error = _download(tmp_path, FORBIDDEN, FORBIDDEN, FORBIDDEN)
+    assert (calls, sleeps) == (3, [5, 15])
+    assert "403" in str(error)
+
+
+def test_other_errors_not_retried(tmp_path):
+    calls, sleeps, error = _download(tmp_path, "ERROR: [youtube] x: Video unavailable")
+    assert (calls, sleeps) == (1, [])
+    assert "Video unavailable" in str(error)
