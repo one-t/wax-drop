@@ -149,3 +149,8 @@ def test_sanitize_label_prevents_traversal():
 
 def test_sanitize_label_backslash():
     assert sanitize_label("A\\B") == "A-B"
+
+
+def test_sanitize_label_windows_invalid_chars():
+    assert sanitize_label('Mix: 2024?') == "Mix- 2024-"
+    assert sanitize_label('a*b"c<d>e|f') == "a-b-c-d-e-f"

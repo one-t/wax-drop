@@ -9,7 +9,8 @@ Syncs YouTube playlists to a local music folder for DJay Pro, automatically.
 - [ffmpeg](https://ffmpeg.org/)
 
 ```bash
-brew install yt-dlp ffmpeg
+brew install yt-dlp ffmpeg                    # macOS
+winget install yt-dlp.yt-dlp Gyan.FFmpeg      # Windows
 ```
 
 ## Installation
@@ -75,7 +76,8 @@ auto-dj status                   # Per-playlist counts: total / done / pending /
 auto-dj retry [--playlist NAME]  # Reset failed downloads to pending
 auto-dj logs [-n 50] [-f]        # Show sync and error logs (-f to follow)
 auto-dj prune [--yes]            # Delete MP3s for videos removed from their playlist
-auto-dj schedule install         # Schedule daily sync via launchd (default: 3:00 AM)
+auto-dj fix-art                  # Embed missing cover art into existing MP3s
+auto-dj schedule install         # Schedule a daily sync (default: 3:00 AM)
 auto-dj schedule install --hour 6
 auto-dj schedule status          # Show whether the schedule is active
 auto-dj schedule remove          # Remove the schedule
@@ -89,7 +91,22 @@ auto-dj schedule install --hour 6 # daily at 6:00 AM
 auto-dj schedule remove           # remove
 ```
 
-The schedule runs `auto-dj sync` via a launchd plist at `~/Library/LaunchAgents/com.autodj.sync.plist`. Logs are written to `~/.config/auto-dj/sync.log`.
+Logs are written to `~/.config/auto-dj/sync.log`.
+
+- **macOS:** a launchd plist at `~/Library/LaunchAgents/com.autodj.sync.plist`. It saves the `PATH` of the shell you run `schedule install` from, so run it from a terminal where `yt-dlp` and `ffmpeg` work. Schedules installed before this fix lack `PATH` and fail with "not found on PATH"; reinstall with `auto-dj schedule remove && auto-dj schedule install --hour H`.
+- **Windows:** a Task Scheduler task `auto-dj-sync` that runs `~/.config/auto-dj/sync.cmd`.
+
+## Windows
+
+```powershell
+winget install Python.Python.3.12 yt-dlp.yt-dlp Gyan.FFmpeg
+pip install -e .
+auto-dj init          # creates C:\Users\<you>\.config\auto-dj\config.toml
+auto-dj sync
+auto-dj schedule install --hour 3
+```
+
+Point DJay Pro for Windows at your `output_dir` (default `C:\Users\<you>\Music\Auto DJ`). Desktop notifications are macOS-only.
 
 ## Error Log
 
@@ -99,8 +116,9 @@ Download failures are appended to `~/.config/auto-dj/errors.log` with a timestam
 
 - Only new tracks are downloaded; already-downloaded tracks are skipped.
 - Failed downloads are not retried automatically; run `auto-dj retry` and then `auto-dj sync`.
-- Tracks removed from a playlist are marked **orphaned** in `auto-dj status`. Their files stay on disk until you run `auto-dj prune`. If a track is re-added, it returns to downloaded without re-downloading.
+- Tracks removed from a playlist are marked **orphaned** in `auto-dj status`. Their files stay on disk until you run `auto-dj prune`. If a track is re-added, it returns to downloaded without re-downloading; if you pruned it, it is downloaded again.
 - Filenames use `<video_id>_<sanitized_title>.mp3` to guarantee uniqueness.
 - Audio is encoded as 320kbps MP3. Cover art, title, artist, and album (playlist label) are embedded as ID3 tags. Titles like `Artist - Title` are split into artist and title; otherwise the channel name is used as the artist.
 - If [`bpm-tag`](https://www.pogo.org.uk/~mark/bpm-tools/) is installed, a BPM tag is added too.
+- Downloads made before cover art was fixed have no art; run `auto-dj fix-art` once (not while a sync is running).
 - Private playlists are not supported.
