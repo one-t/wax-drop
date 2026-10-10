@@ -2,6 +2,7 @@ import json
 import re
 import shutil
 import subprocess
+import time
 import urllib.request
 from pathlib import Path
 
@@ -104,6 +105,9 @@ def _tag_bpm(path: Path):
     )
 
 
+RETRY_403_DELAYS = (5, 15)
+
+
 def download_track(
     video_id: str,
     output_dir: Path,
@@ -125,16 +129,21 @@ def download_track(
     # Download to a predictable temp name (video_id only, no title)
     temp_template = str(output_dir / f"{video_id}.%(ext)s")
 
-    result = subprocess.run(
-        [
-            "yt-dlp", "--extract-audio", "--audio-format", "mp3",
-            "--audio-quality", "320K", "--no-playlist", "--no-warnings",
-            "-o", temp_template, url,
-        ],
-        capture_output=True, text=True, timeout=300,
-    )
-    if result.returncode != 0:
-        raise RuntimeError(result.stderr.strip())
+    # HTTP 403s are usually transient (stale stream URLs); a fresh yt-dlp run often succeeds.
+    for delay in (*RETRY_403_DELAYS, None):
+        result = subprocess.run(
+            [
+                "yt-dlp", "--extract-audio", "--audio-format", "mp3",
+                "--audio-quality", "320K", "--no-playlist", "--no-warnings",
+                "-o", temp_template, url,
+            ],
+            capture_output=True, text=True, timeout=300,
+        )
+        if result.returncode == 0:
+            break
+        if delay is None or "HTTP Error 403" not in result.stderr:
+            raise RuntimeError(result.stderr.strip())
+        time.sleep(delay)
 
     temp_path = output_dir / f"{video_id}.mp3"
     temp_path.replace(final_path)

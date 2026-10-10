@@ -200,6 +200,7 @@ def sync(urls, limit, delay, dry_run, workers):
     db = StateDB()
     effective_delay = delay if delay is not None else config.download_delay_seconds
     downloaded_count = 0
+    failed_count = 0
     enum_errors = 0
     first_run = not config.output_dir.exists()
 
@@ -311,6 +312,7 @@ def sync(urls, limit, delay, dry_run, workers):
                     status.print(f"  ✓ {short_title} ({elapsed}s)")
                 else:
                     db.mark_failed(video_id, playlist.url)
+                    failed_count += 1
                     _log_error(video_id, str(error))
                     status.print(f"  ✗ {short_title}")
                     status.print(f"    {str(error)[:120]}")
@@ -322,12 +324,16 @@ def sync(urls, limit, delay, dry_run, workers):
     if dry_run:
         click.echo(f"\nWould download {downloaded_count} track(s).")
     elif downloaded_count == 0:
-        if enum_errors:
+        if failed_count:
+            click.echo(f"\nNo tracks downloaded; {failed_count} download(s) failed (see {ERRORS_LOG}).")
+        elif enum_errors:
             click.echo(f"\n{enum_errors} playlist(s) failed to enumerate — library may not be current.")
         else:
             click.echo("\nLibrary is up to date.")
     else:
         click.echo(f"\nDownloaded {downloaded_count} track(s).")
+        if failed_count:
+            click.echo(f"{failed_count} download(s) failed (see {ERRORS_LOG}).")
         if enum_errors:
             click.echo(f"Warning: {enum_errors} playlist(s) failed to enumerate.")
         _notify(f"Sync complete: {downloaded_count} new track(s) added")
