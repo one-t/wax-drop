@@ -1,4 +1,6 @@
-from auto_dj.downloader import make_filename, sanitize_title
+import pytest
+
+from auto_dj.downloader import make_filename, sanitize_title, split_artist_title
 
 
 def test_special_chars_replaced():
@@ -41,3 +43,15 @@ def test_make_filename_empty_title():
     filename = make_filename("abc123", "")
     assert filename.startswith("abc123_")
     assert filename.endswith(".mp3")
+
+
+@pytest.mark.parametrize("title,expected", [
+    ("Daft Punk - One More Time", ("Daft Punk", "One More Time")),
+    ("Daft Punk – One More Time", ("Daft Punk", "One More Time")),
+    ("Artist — Track - Extended Mix", ("Artist", "Track - Extended Mix")),
+    ("Summer Mix 2024", ("Chan", "Summer Mix 2024")),
+    ("Jay-Z Live", ("Chan", "Jay-Z Live")),
+    (" - Untitled", ("Chan", " - Untitled")),
+])
+def test_split_artist_title(title, expected):
+    assert split_artist_title(title, "Chan") == expected

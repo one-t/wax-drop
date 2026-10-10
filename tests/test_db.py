@@ -83,3 +83,29 @@ def test_upsert_updates_stale_title(db):
     db.upsert_video("v1", "pl1", "New Title")
     pending = db.get_pending("pl1")
     assert pending[0]["title"] == "New Title"
+
+
+def _status(db, video_id):
+    with db._conn() as conn:
+        return conn.execute("SELECT status FROM videos WHERE video_id = ?", (video_id,)).fetchone()[0]
+
+
+def test_sync_membership_orphans_and_restores(db):
+    db.upsert_video("v1", "pl1", "Downloaded")
+    db.mark_downloaded("v1", "pl1")
+    db.upsert_video("v2", "pl1", "Pending")
+
+    db.sync_membership("pl1", set())
+    assert _status(db, "v1") == "orphaned"
+    assert _status(db, "v2") == "orphaned"
+    assert db.get_pending("pl1") == []
+
+    db.sync_membership("pl1", {"v1", "v2"})
+    assert _status(db, "v1") == "downloaded"
+    assert _status(db, "v2") == "pending"
+
+
+def test_counts_include_orphaned(db):
+    db.upsert_video("v1", "pl1", "A")
+    db.sync_membership("pl1", set())
+    assert db.get_counts()[0]["orphaned"] == 1

@@ -1,2 +1,0 @@
-[console_scripts]
-auto-dj = auto_dj.cli:main

@@ -6,6 +6,7 @@ import shutil
 import sys
 import threading
 import time
+import tomllib
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
@@ -108,6 +109,14 @@ def _check_deps():
         sys.exit(1)
 
 
+def _load_config_or_exit() -> Config:
+    try:
+        return load_config()
+    except (FileNotFoundError, ValueError, tomllib.TOMLDecodeError) as e:
+        click.echo(f"Error: {e}", err=True)
+        sys.exit(1)
+
+
 def _log_error(identifier: str, message: str):
     ERRORS_LOG.parent.mkdir(parents=True, exist_ok=True)
     timestamp = datetime.now(timezone.utc).isoformat()
@@ -180,7 +189,7 @@ def sync(urls, limit, delay, dry_run, workers):
             config = Config(playlists=[])
         playlists = [PlaylistEntry(url=u, label=_label_from_url(u)) for u in urls]
     else:
-        config = load_config()
+        config = _load_config_or_exit()
         playlists = config.playlists
 
     db = StateDB()
@@ -223,6 +232,8 @@ def sync(urls, limit, delay, dry_run, workers):
             click.echo(f"  Error: {e}", err=True)
             _log_error(playlist.url, str(e))
             continue
+
+        db.sync_membership(playlist.url, {v["id"] for v in videos})
 
         if playlist.max_tracks > 0:
             videos = videos[-playlist.max_tracks:]
@@ -317,7 +328,7 @@ def sync(urls, limit, delay, dry_run, workers):
 @click.option("--playlist", "playlist_label", default=None, help="Playlist label to retry (default: all)")
 def retry(playlist_label):
     """Reset failed downloads to pending."""
-    config = load_config()
+    config = _load_config_or_exit()
     db = StateDB()
 
     if playlist_label:
@@ -342,7 +353,7 @@ def retry(playlist_label):
 @main.command()
 def status():
     """Show per-playlist download status."""
-    config = load_config()
+    config = _load_config_or_exit()
     db = StateDB()
 
     counts = {r["playlist_id"]: r for r in db.get_counts()}
@@ -352,18 +363,20 @@ def status():
         click.echo("No playlists synced yet. Run 'auto-dj sync' to get started.")
         return
 
-    click.echo(f"{'Playlist':<30} {'Total':>6} {'Done':>6} {'Pending':>8} {'Failed':>7}")
-    click.echo("-" * 62)
+    click.echo(
+        f"{'Playlist':<30} {'Total':>6} {'Done':>6} {'Pending':>8} {'Failed':>7} {'Orphaned':>9}"
+    )
+    click.echo("-" * 72)
 
     for playlist in config.playlists:
         row = counts.get(playlist.url)
         if row:
             click.echo(
                 f"{playlist.label:<30} {row['total']:>6} {row['downloaded']:>6} "
-                f"{row['pending']:>8} {row['failed']:>7}"
+                f"{row['pending']:>8} {row['failed']:>7} {row['orphaned']:>9}"
             )
         else:
-            click.echo(f"{playlist.label:<30} {'(not synced yet)':>36}")
+            click.echo(f"{playlist.label:<30} {'(not synced yet)':>46}")
 
 
 @main.command()
@@ -390,7 +403,7 @@ def logs(follow, lines):
 @click.option("--yes", "-y", is_flag=True, help="Delete without confirmation prompts")
 def prune(yes):
     """Remove MP3s for videos no longer in their source playlist."""
-    config = load_config()
+    config = _load_config_or_exit()
     deleted = 0
 
     for playlist in config.playlists:
@@ -412,7 +425,7 @@ def prune(yes):
         live_ids = {v["id"] for v in videos}
 
         for mp3 in sorted(playlist_dir.glob("*.mp3")):
-            video_id = mp3.stem.split("_")[0]
+            video_id = mp3.stem[:11]  # YouTube IDs are 11 chars and may contain "_"
             if video_id not in live_ids:
                 if yes or click.confirm(f"  Delete orphan: {mp3.name}?"):
                     mp3.unlink()

@@ -24,8 +24,8 @@ Fill out by checking one box per section (or "Other" with a note).
 
 ## 3. Sync Schedule
 
-- [ ] **Daily at 3 AM** — Low friction, playlists stay fresh overnight
-- [x] **Hourly** — Near-real-time but generates more system activity
+- [x] **Daily at 3 AM** — Low friction, playlists stay fresh overnight
+- [ ] **Hourly** — Near-real-time but generates more system activity
 - [ ] **Manual only** — Run `auto-dj sync` yourself; no background daemon
 - [ ] **Weekly** — Minimal system footprint; fine if playlists don't change often
 - [ ] Other: ___________
@@ -43,9 +43,9 @@ Fill out by checking one box per section (or "Other" with a note).
 
 ## 5. Private Playlist Support
 
-- [ ] **No** — Public playlists only for v1; simpler and no credential setup
+- [x] **No** — Public playlists only for v1; simpler and no credential setup
 - [ ] **Cookie export** — User exports browser cookies via a browser extension; yt-dlp uses them
-- [x] **OAuth / YouTube API** — Full auth flow; more robust but requires API key setup
+- [ ] **OAuth / YouTube API** — Full auth flow; more robust but requires API key setup
 - [ ] Other: ___________
 
 ---
@@ -81,3 +81,4 @@ Fill out by checking one box per section (or "Other" with a note).
 
 _Add any requirements or preferences not covered above:_
 
+- 2026-10-09 resolution: schedule is daily (default 3 AM, `--hour` configurable); private playlists deferred (public only for v1, no API key per D1); removed tracks are marked `orphaned` and files are only deleted via explicit `auto-dj prune`; artist is parsed from "Artist - Title" with channel-name fallback. Implemented in change `align-specs-with-cli`.

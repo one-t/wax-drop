@@ -57,26 +57,36 @@ Options:
 
 | Flag | Default | Description |
 |------|---------|-------------|
-| `--batch-size N` | 0 (unlimited) | Download at most N tracks per run |
-| `--delay SECONDS` | from config | Seconds between downloads |
+| `--limit N` | unlimited | Download at most N tracks per run |
+| `--delay SECONDS` | from config | Seconds between download starts |
+| `--workers N` | 3 | Parallel downloads |
+| `--dry-run` | off | List what would be downloaded, download nothing |
+
+You can also sync playlists without a config file: `auto-dj sync <playlist-url> [...]`.
+
+Per-playlist option: `max_tracks = N` in a `[[playlist]]` entry only tracks the last N videos.
 
 ## Commands
 
 ```bash
-auto-dj init                  # Create sample config
-auto-dj sync                  # Download new tracks
-auto-dj status                # Show per-playlist track counts
-auto-dj install-schedule      # Schedule daily sync via launchd (default: 3:00 AM)
-auto-dj install-schedule --hour 6  # Schedule at 6:00 AM
-auto-dj uninstall-schedule    # Remove the schedule
+auto-dj init                     # Create sample config
+auto-dj sync                     # Download new tracks
+auto-dj status                   # Per-playlist counts: total / done / pending / failed / orphaned
+auto-dj retry [--playlist NAME]  # Reset failed downloads to pending
+auto-dj logs [-n 50] [-f]        # Show sync and error logs (-f to follow)
+auto-dj prune [--yes]            # Delete MP3s for videos removed from their playlist
+auto-dj schedule install         # Schedule daily sync via launchd (default: 3:00 AM)
+auto-dj schedule install --hour 6
+auto-dj schedule status          # Show whether the schedule is active
+auto-dj schedule remove          # Remove the schedule
 ```
 
 ## Scheduled Sync
 
 ```bash
-auto-dj install-schedule          # daily at 3:00 AM (default)
-auto-dj install-schedule --hour 6 # daily at 6:00 AM
-auto-dj uninstall-schedule        # remove
+auto-dj schedule install          # daily at 3:00 AM (default)
+auto-dj schedule install --hour 6 # daily at 6:00 AM
+auto-dj schedule remove           # remove
 ```
 
 The schedule runs `auto-dj sync` via a launchd plist at `~/Library/LaunchAgents/com.autodj.sync.plist`. Logs are written to `~/.config/auto-dj/sync.log`.
@@ -88,6 +98,9 @@ Download failures are appended to `~/.config/auto-dj/errors.log` with a timestam
 ## Notes
 
 - Only new tracks are downloaded; already-downloaded tracks are skipped.
-- Failed downloads are retried on the next sync run.
+- Failed downloads are not retried automatically; run `auto-dj retry` and then `auto-dj sync`.
+- Tracks removed from a playlist are marked **orphaned** in `auto-dj status`. Their files stay on disk until you run `auto-dj prune`. If a track is re-added, it returns to downloaded without re-downloading.
 - Filenames use `<video_id>_<sanitized_title>.mp3` to guarantee uniqueness.
-- Cover art, title, artist (channel), and album (playlist label) are embedded as ID3 tags.
+- Audio is encoded as 320kbps MP3. Cover art, title, artist, and album (playlist label) are embedded as ID3 tags. Titles like `Artist - Title` are split into artist and title; otherwise the channel name is used as the artist.
+- If [`bpm-tag`](https://www.pogo.org.uk/~mark/bpm-tools/) is installed, a BPM tag is added too.
+- Private playlists are not supported.

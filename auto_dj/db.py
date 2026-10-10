@@ -66,6 +66,25 @@ class StateDB:
                 WHERE video_id = ? AND playlist_id = ?
             """, (video_id, playlist_id))
 
+    def sync_membership(self, playlist_id: str, live_ids: set[str]):
+        """Mark videos no longer in the playlist as orphaned; restore ones that reappeared."""
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT video_id, status, downloaded_at FROM videos WHERE playlist_id = ?",
+                (playlist_id,),
+            ).fetchall()
+            for row in rows:
+                if row["video_id"] not in live_ids and row["status"] != "orphaned":
+                    new_status = "orphaned"
+                elif row["video_id"] in live_ids and row["status"] == "orphaned":
+                    new_status = "downloaded" if row["downloaded_at"] else "pending"
+                else:
+                    continue
+                conn.execute(
+                    "UPDATE videos SET status = ? WHERE video_id = ? AND playlist_id = ?",
+                    (new_status, row["video_id"], playlist_id),
+                )
+
     def reset_failed(self, playlist_id: str | None = None):
         with self._conn() as conn:
             if playlist_id:
@@ -105,7 +124,8 @@ class StateDB:
                     COUNT(*) AS total,
                     SUM(status = 'downloaded') AS downloaded,
                     SUM(status = 'pending') AS pending,
-                    SUM(status = 'failed') AS failed
+                    SUM(status = 'failed') AS failed,
+                    SUM(status = 'orphaned') AS orphaned
                 FROM videos
                 GROUP BY playlist_id
             """).fetchall()

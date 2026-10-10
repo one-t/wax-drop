@@ -17,6 +17,17 @@ def make_filename(video_id: str, title: str) -> str:
     return f"{video_id}_{sanitize_title(title)}.mp3"
 
 
+_ARTIST_SEPARATOR = re.compile(r"\s+[-\u2013\u2014]\s+")
+
+
+def split_artist_title(title: str, channel: str) -> tuple[str, str]:
+    """Split "Artist - Title" into (artist, title); fall back to (channel, title)."""
+    parts = _ARTIST_SEPARATOR.split(title, maxsplit=1)
+    if len(parts) == 2 and parts[0].strip() and parts[1].strip():
+        return parts[0].strip(), parts[1].strip()
+    return channel, title
+
+
 def _get_video_info(video_id: str) -> dict:
     url = f"https://www.youtube.com/watch?v={video_id}"
     result = subprocess.run(
@@ -79,7 +90,8 @@ def download_track(
     """Download audio for video_id into output_dir, embed metadata, return final MP3 path."""
     info = prefetched_info if prefetched_info is not None else _get_video_info(video_id)
     title = info.get("title", video_id)
-    artist = info.get("channel") or info.get("uploader", "Unknown")
+    channel = info.get("channel") or info.get("uploader") or "Unknown"
+    tag_artist, tag_title = split_artist_title(title, channel)
     thumbnail_url = info.get("thumbnail")
 
     filename = make_filename(video_id, title)
@@ -93,7 +105,7 @@ def download_track(
     result = subprocess.run(
         [
             "yt-dlp", "--extract-audio", "--audio-format", "mp3",
-            "--audio-quality", "0", "--no-playlist", "--no-warnings",
+            "--audio-quality", "320K", "--no-playlist", "--no-warnings",
             "-o", temp_template, url,
         ],
         capture_output=True, text=True, timeout=300,
@@ -104,6 +116,6 @@ def download_track(
     temp_path = output_dir / f"{video_id}.mp3"
     temp_path.rename(final_path)
 
-    _embed_metadata(final_path, title=title, artist=artist, album=playlist_label, thumbnail_url=thumbnail_url)
+    _embed_metadata(final_path, title=tag_title, artist=tag_artist, album=playlist_label, thumbnail_url=thumbnail_url)
     _tag_bpm(final_path)
     return final_path
