@@ -3402,8 +3402,17 @@ dependencies = [
 name = "wax-drop"
 version = "0.1.0"
 dependencies = [
+ "serde",
  "tauri",
  "tauri-build",
+ "wax-drop-jobs",
+]
+
+[[package]]
+name = "wax-drop-jobs"
+version = "0.1.0"
+dependencies = [
+ "libc",
 ]
 
 [[package]]

@@ -65,6 +65,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: app/src-tauri
+      - name: Job runner tests (task 4.2, fake engine)
+        working-directory: app/src-tauri
+        run: cargo test -p wax-drop-jobs
       - run: npm ci
         working-directory: app
       - run: npm run check
@@ -82,6 +85,7 @@ jobs:
           grep -q 'Engine check' smoke.txt
           grep -q auto-dj-home smoke.txt  # path separators differ on Windows
           grep -q '"yt-dlp"' smoke.txt
+          grep -q 'Job finished: exit code' smoke.txt  # dry-run sync streamed through the job runner
       - name: Bundled .app carries the engine and shows doctor --json
         if: runner.os == 'macOS'
         working-directory: app
@@ -97,6 +101,7 @@ jobs:
           "$app/Contents/MacOS/"* | tee smoke.txt
           grep -q 'Engine check' smoke.txt
           grep -q auto-dj-home smoke.txt  # path separators differ on Windows
+          grep -q 'Job finished: exit code' smoke.txt
 
   spec:
     name: openspec validate

@@ -33,7 +33,7 @@ The UI is a Tauri 2 app (Rust host, the OS's own web view: WebView2 on Windows, 
 
 ### 3. App ↔ engine protocol: CLI arguments in, JSON lines out
 Every UI action maps to one engine command (see the `engine-interface` spec): queries use `--json`, jobs use `--events`. The Rust side spawns the command, forwards each stdout line to the web view as a Tauri event, and keeps the child handle for cancel. No socket, no daemon: each job is a process, so a crash in one job cannot wedge the app, and the CLI is exercised by the same code path the app uses.
-- Cancel: SIGTERM on macOS. On Windows there is no SIGTERM for console children, so the engine also reads stdin and treats a `cancel` line as the request; the Rust side kills the process tree (Job Object) as a fallback after 10 s.
+- Cancel: SIGTERM on macOS. On Windows there is no SIGTERM for console children, so the engine also reads stdin and treats a `cancel` line as the request; the Rust side sends the `cancel` line on every platform and kills the process tree as a fallback after 10 s. Learned while building: the engine starts yt-dlp/ffmpeg in their own sessions/process groups, so the fallback walks the tree by parent PID (`pgrep -P` on macOS, `taskkill /T /F` on Windows) instead of killing a process group or Job Object. The runner is a separate crate without Tauri types (`app/src-tauri/jobs`), so its tests run on any machine.
 - The engine sets each yt-dlp/ffmpeg child into its process group/job so cancellation stops them too.
 
 ### 4. Engine owns all writes to config and state

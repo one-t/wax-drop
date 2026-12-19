@@ -1,0 +1,20 @@
+[package]
+name = "wax-drop-jobs"
+version = "0.1.0"
+description = "Runs Wax Drop engine jobs: one at a time, streamed output, cancel"
+license = "MIT"
+edition = "2024"
+rust-version = "1.92"
+publish = false
+
+[dependencies]
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+# A stand-in for the frozen engine, used only by the tests (see tests/support/fake_engine.rs).
+[[bin]]
+name = "fake-engine"
+path = "tests/support/fake_engine.rs"
+test = false
+doc = false
