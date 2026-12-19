@@ -1,3 +1,4 @@
+import pytest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -45,7 +46,7 @@ def test_download_overwrites_existing_final_file(tmp_path):
         raise FileExistsError(target)
 
     info = {"title": "Title", "channel": "C", "thumbnail": None}
-    with patch("subprocess.run", side_effect=fake_ytdlp), \
+    with patch("auto_dj.proc.run_child", side_effect=fake_ytdlp), \
          patch.object(Path, "rename", windows_rename), \
          patch.object(downloader, "_embed_metadata"), \
          patch.object(downloader, "_tag_bpm"):
@@ -68,8 +69,8 @@ def _run_results(tmp_path, *stderrs):
 
 def _download(tmp_path, *stderrs):
     info = {"title": "Title", "channel": "C", "thumbnail": None}
-    with patch("subprocess.run", side_effect=_run_results(tmp_path, *stderrs)) as run, \
-         patch.object(downloader.time, "sleep") as sleep, \
+    with patch("auto_dj.proc.run_child", side_effect=_run_results(tmp_path, *stderrs)) as run, \
+         patch.object(downloader.proc.CANCEL, "wait", return_value=False) as sleep, \
          patch.object(downloader, "_embed_metadata"), \
          patch.object(downloader, "_tag_bpm"):
         try:
@@ -113,7 +114,7 @@ def test_failed_download_removes_its_temp_files(tmp_path):
         return MagicMock(returncode=1, stderr="ERROR: interrupted")
 
     info = {"title": "Title", "channel": "C", "thumbnail": None}
-    with patch("subprocess.run", side_effect=failing_ytdlp):
+    with patch("auto_dj.proc.run_child", side_effect=failing_ytdlp):
         try:
             downloader.download_track("abcdefghijk", tmp_path, "L", prefetched_info=info)
         except RuntimeError:
@@ -139,10 +140,25 @@ def test_ytdlp_uses_managed_tools(tmp_path, monkeypatch):
     monkeypatch.setenv("AUTO_DJ_TOOLS_DIR", str(folder))
     out = tmp_path / "out"
     out.mkdir()
-    with patch("subprocess.run", side_effect=_run_results(out, None)) as run, \
+    with patch("auto_dj.proc.run_child", side_effect=_run_results(out, None)) as run, \
          patch.object(downloader, "_embed_metadata"), patch.object(downloader, "_tag_bpm"), \
          patch("shutil.which", return_value=None):
         downloader.download_track("abcdefghijk", out, "L",
                                   prefetched_info={"title": "T", "channel": "C"})
     argv = run.call_args.args[0]
     assert argv[:3] == [str(folder / "yt-dlp"), "--ffmpeg-location", str(folder)]
+
+
+def test_cancel_during_403_backoff_stops_and_cleans_up(tmp_path):
+    info = {"title": "Title", "channel": "C", "thumbnail": None}
+
+    def forbidden(*args, **kwargs):
+        (tmp_path / "abcdefghijk.webm.part").write_bytes(b"partial")
+        return MagicMock(returncode=1, stdout="", stderr=FORBIDDEN)
+
+    with patch("auto_dj.proc.run_child", side_effect=forbidden) as run, \
+         patch.object(downloader.proc.CANCEL, "wait", return_value=True):
+        with pytest.raises(downloader.proc.Cancelled):
+            downloader.download_track("abcdefghijk", tmp_path, "L", prefetched_info=info)
+    assert run.call_count == 1
+    assert list(tmp_path.iterdir()) == []

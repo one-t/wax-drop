@@ -1,14 +1,13 @@
 import json
 import re
 import shutil
-import subprocess
-import time
 import urllib.request
 from pathlib import Path
 
 from mutagen.id3 import APIC, ID3, TALB, TIT2, TPE1
 from mutagen.mp3 import MP3
 
+from . import proc
 from .tools import ytdlp_command
 
 
@@ -33,9 +32,9 @@ def split_artist_title(title: str, channel: str) -> tuple[str, str]:
 
 def _get_video_info(video_id: str) -> dict:
     url = f"https://www.youtube.com/watch?v={video_id}"
-    result = subprocess.run(
+    result = proc.run_child(
         [*ytdlp_command(), "--dump-single-json", "--no-playlist", "--no-warnings", url],
-        capture_output=True, text=True, timeout=60,
+        timeout=60,
     )
     if result.returncode != 0:
         raise RuntimeError(result.stderr.strip())
@@ -101,10 +100,7 @@ def retag_album(path: Path, album: str):
 def _tag_bpm(path: Path):
     if not shutil.which("bpm-tag"):
         return
-    subprocess.run(
-        ["bpm-tag", "-f", str(path)],
-        capture_output=True, text=True, timeout=120,
-    )
+    proc.run_child(["bpm-tag", "-f", str(path)], timeout=120)
 
 
 RETRY_403_DELAYS = (5, 15)
@@ -172,19 +168,20 @@ def _download_track(
 
     # HTTP 403s are usually transient (stale stream URLs); a fresh yt-dlp run often succeeds.
     for delay in (*RETRY_403_DELAYS, None):
-        result = subprocess.run(
+        result = proc.run_child(
             [
                 *ytdlp_command(), "--extract-audio", "--audio-format", "mp3",
                 "--audio-quality", "320K", "--no-playlist", "--no-warnings",
                 "-o", temp_template, url,
             ],
-            capture_output=True, text=True, timeout=300,
+            timeout=300,
         )
         if result.returncode == 0:
             break
         if delay is None or "HTTP Error 403" not in result.stderr:
             raise RuntimeError(result.stderr.strip())
-        time.sleep(delay)
+        if proc.CANCEL.wait(delay):
+            raise proc.Cancelled()
 
     temp_path = output_dir / f"{video_id}.mp3"
     temp_path.replace(final_path)

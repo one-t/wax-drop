@@ -11,6 +11,7 @@ dependencies = [
     "click>=8.0",
     "yt-dlp>=2024.1.0",
     "mutagen>=1.47",
+    "tomli-w>=1.0",
 ]
 
 [project.scripts]

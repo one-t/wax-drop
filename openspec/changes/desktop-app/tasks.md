@@ -13,15 +13,15 @@
 
 ## 2. Engine: machine-readable interface
 
-- [ ] 2.1 `--events` JSON-lines emitter for `sync` (all event types in the spec), human output moved to stderr; verify with a test that parses every stdout line and checks the event order for success, failure and enumeration error
-- [ ] 2.2 `--events` for `fix-art` and `prune`; verify with tests
-- [ ] 2.3 `last_error` column with in-place schema upgrade, set on failure and cleared on success; verify with a test on a database created by the current schema
-- [ ] 2.4 `status --json`, `tracks --json [--playlist]` (artist from the stored title/channel split), `config show --json`; verify output shape with tests
-- [ ] 2.5 `playlist add|edit|remove`, `config set`, `playlist probe --json` with validation and atomic TOML writes (`tomli-w`); verify with tests for duplicates, invalid values and untouched entries
-- [ ] 2.6 `redownload VIDEO_ID` (file replaced only after success) and `prune --ids` / `prune --list --json`; verify with tests including a failed re-download keeping the old file
-- [ ] 2.7 Cancellation: SIGTERM and stdin `cancel`, child processes stopped, unfinished tracks left pending, partial files removed, final event `cancelled: true`; verify with a test that cancels a sync whose fake yt-dlp sleeps
-- [ ] 2.8 `doctor --json` and the stable exit codes 0–4; verify with tests
-- [ ] 2.9 Document the engine interface (commands, events, exit codes) in `docs/engine-interface.md`; verify each example against a real run
+- [x] 2.1 `--events` JSON-lines emitter for `sync` (all event types in the spec), human output moved to stderr; verify with a test that parses every stdout line and checks the event order for success, failure and enumeration error
+- [x] 2.2 `--events` for `fix-art` and `prune`; verify with tests
+- [x] 2.3 `last_error` column with in-place schema upgrade, set on failure and cleared on success; verify with a test on a database created by the current schema
+- [x] 2.4 `status --json`, `tracks --json [--playlist]` (artist from the stored title/channel split), `config show --json`; verify output shape with tests
+- [x] 2.5 `playlist add|edit|remove`, `config set`, `playlist probe --json` with validation and atomic TOML writes (`tomli-w`); verify with tests for duplicates, invalid values and untouched entries
+- [x] 2.6 `redownload VIDEO_ID` (file replaced only after success) and `prune --ids` / `prune --list --json`; verify with tests including a failed re-download keeping the old file
+- [x] 2.7 Cancellation: SIGTERM and stdin `cancel`, child processes stopped, unfinished tracks left pending, partial files removed, final event `cancelled: true`; verify with a test that cancels a sync whose fake yt-dlp sleeps
+- [x] 2.8 `doctor --json` and the stable exit codes 0–4; verify with tests
+- [x] 2.9 Document the engine interface (commands, events, exit codes) in `docs/engine-interface.md`; verify each example against a real run
 
 ## 3. Engine packaging
 
