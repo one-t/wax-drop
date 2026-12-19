@@ -229,6 +229,22 @@ def test_missing_deps_hint_on_windows():
     assert "winget install yt-dlp.yt-dlp Gyan.FFmpeg" in result.output
 
 
+def test_missing_deps_hint_on_macos():
+    with patch("sys.platform", "darwin"), patch("shutil.which", return_value=None):
+        result = run("sync")
+    assert result.exit_code == 2
+    assert "brew install yt-dlp ffmpeg" in result.output
+
+
+def test_missing_deps_hint_on_linux_does_not_suggest_brew():
+    with patch("sys.platform", "linux"), patch("shutil.which", return_value=None):
+        result = run("sync")
+    assert result.exit_code == 2
+    assert "brew" not in result.output
+    assert "https://github.com/yt-dlp/yt-dlp#installation" in result.output
+    assert "ffmpeg" in result.output.splitlines()[-1]
+
+
 def test_error_log_written_as_utf8(tmp_path):
     with patch.object(cli, "ERRORS_LOG", tmp_path / "errors.log"), \
          patch.object(cli, "open", create=True, wraps=open) as spy:
