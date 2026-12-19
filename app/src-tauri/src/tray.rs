@@ -79,11 +79,11 @@ fn taskbar_is_light() -> bool {
 pub fn create(app: &AppHandle) -> tauri::Result<()> {
   let open = MenuItemBuilder::with_id("open", "Open Wax Drop").build(app)?;
   let sync = MenuItemBuilder::with_id("sync", "Sync now").build(app)?;
-  let quit = MenuItemBuilder::with_id("quit", "Quit Wax Drop").build(app)?;
+  let quit_item = MenuItemBuilder::with_id("quit", "Quit Wax Drop").build(app)?;
   let menu = MenuBuilder::new(app)
     .items(&[&open, &sync])
     .separator()
-    .item(&quit)
+    .item(&quit_item)
     .build()?;
   app.manage(TrayItems { sync });
 
@@ -110,7 +110,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
       }
     });
   #[cfg(target_os = "macos")]
-  let builder = builder.icon(glyph(false)?).icon_as_template(true);
+  let builder = builder.icon_templated(glyph(false)?);
   #[cfg(not(target_os = "macos"))]
   let builder = builder.icon(glyph(!light)?).show_menu_on_left_click(false);
   builder.build(app)?;
@@ -175,7 +175,7 @@ pub fn quit(app: &AppHandle) {
     exit_now(app);
     return;
   }
-  let app = app.clone();
+  let handle = app.clone();
   app
     .dialog()
     .message("A sync is running. Stop it and quit Wax Drop?")
@@ -187,7 +187,7 @@ pub fn quit(app: &AppHandle) {
         return;
       }
       std::thread::spawn(move || {
-        let runner = app.state::<JobRunner>();
+        let runner = handle.state::<JobRunner>();
         runner.cancel();
         for _ in 0..150 {
           if !runner.is_running() {
@@ -195,7 +195,7 @@ pub fn quit(app: &AppHandle) {
           }
           std::thread::sleep(Duration::from_millis(100));
         }
-        exit_now(&app);
+        exit_now(&handle);
       });
     });
 }
