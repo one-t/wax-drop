@@ -1,4 +1,26 @@
-# auto-dj
+<p align="center">
+  <img src="site/icon-256.png" width="128" alt="Wax Drop icon">
+</p>
+<h1 align="center">Wax Drop</h1>
+<p align="center"><b>Your YouTube playlists, straight into your DJ crate.</b><br>
+Tagged 320 kbps MP3s in a folder DJay Pro watches, synced every day. Free for macOS and Windows.</p>
+<p align="center">
+  <a href="https://one-t.github.io/wax-drop/">Website</a> ·
+  <a href="https://github.com/one-t/wax-drop/releases">Download</a> ·
+  <a href="docs/engine-interface.md">Engine interface</a> ·
+  <a href="https://github.com/one-t/wax-drop/issues">Report a problem</a>
+</p>
+<p align="center">
+  <a href="https://github.com/one-t/wax-drop/actions/workflows/ci.yml"><img src="https://github.com/one-t/wax-drop/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows-8e1b24" alt="macOS and Windows">
+  <img src="https://img.shields.io/badge/license-MIT-2d3339" alt="MIT license">
+</p>
+<p align="center"><img src="site/app.png" width="760" alt="Wax Drop design preview"></p>
+
+> **Status:** the desktop app is being built in the open ([plan](openspec/changes/desktop-app/tasks.md)).
+> The sync engine below, the `auto-dj` command-line tool, works today.
+
+# auto-dj (the engine)
 
 Syncs YouTube playlists to a local music folder for DJay Pro, automatically.
 
