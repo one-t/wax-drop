@@ -1,10 +1,12 @@
 use std::path::PathBuf;
 use std::process::Command;
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
 use wax_drop_jobs::{JobEvent, JobRunner, Stream};
+use wax_drop_settings::AppSettings;
 
 mod tray;
 
@@ -29,7 +31,11 @@ fn engine_path(app: &AppHandle) -> Result<PathBuf, String> {
 /// the full report, so only other exit codes or empty output are errors.
 #[tauri::command]
 fn engine_doctor(app: AppHandle) -> Result<String, String> {
-  let mut cmd = Command::new(engine_path(&app)?);
+  run_doctor(&app)
+}
+
+fn run_doctor(app: &AppHandle) -> Result<String, String> {
+  let mut cmd = Command::new(engine_path(app)?);
   cmd.args(["doctor", "--json"]);
   #[cfg(windows)]
   {
@@ -48,6 +54,34 @@ fn engine_doctor(app: AppHandle) -> Result<String, String> {
       String::from_utf8_lossy(&out.stderr).trim()
     )),
   }
+}
+
+/// The engine's settings folder (`paths.home` in `doctor --json`; design.md, decision 8). The app
+/// reads it from the engine rather than computing it, once per run.
+fn settings_dir(app: &AppHandle) -> Result<PathBuf, String> {
+  static DIR: OnceLock<PathBuf> = OnceLock::new();
+  if let Some(dir) = DIR.get() {
+    return Ok(dir.clone());
+  }
+  let report: serde_json::Value =
+    serde_json::from_str(&run_doctor(app)?).map_err(|e| format!("doctor --json is not JSON: {e}"))?;
+  let home = report["paths"]["home"]
+    .as_str()
+    .filter(|h| !h.is_empty())
+    .ok_or("doctor --json has no paths.home")?;
+  Ok(DIR.get_or_init(|| PathBuf::from(home)).clone())
+}
+
+/// The app's own settings from `app.json` in the settings folder (defaults when there is none).
+#[tauri::command]
+fn settings_get(app: AppHandle) -> Result<AppSettings, String> {
+  Ok(wax_drop_settings::load(&settings_dir(&app)?))
+}
+
+/// Saves the app's own settings to `app.json` right away, so they survive a restart.
+#[tauri::command]
+fn settings_set(app: AppHandle, settings: AppSettings) -> Result<(), String> {
+  wax_drop_settings::save(&settings_dir(&app)?, &settings).map_err(|e| e.to_string())
 }
 
 /// Engine commands that run as jobs (they take the engine's job lock and support `--events`).
@@ -194,6 +228,25 @@ fn start_smoke(app: &AppHandle) {
   }
   let app = app.clone();
   std::thread::spawn(move || {
+    // Settings (task 4.4): print what app.json held at start, then save known values. CI starts
+    // the app again with the same settings folder and expects to load exactly those values.
+    match settings_dir(&app) {
+      Ok(dir) => {
+        let loaded = wax_drop_settings::load(&dir);
+        println!("WAX_DROP_SETTINGS: loaded {}", serde_json::to_string(&loaded).unwrap_or_default());
+        let saved = AppSettings {
+          daily_sync: false,
+          sync_hour: 21,
+          launch_at_login: false,
+          last_scheduled_run: Some(1_766_000_000),
+        };
+        match wax_drop_settings::save(&dir, &saved) {
+          Ok(()) => println!("WAX_DROP_SETTINGS: saved {}", serde_json::to_string(&saved).unwrap_or_default()),
+          Err(e) => println!("WAX_DROP_SETTINGS: save failed: {e}"),
+        }
+      }
+      Err(e) => println!("WAX_DROP_SETTINGS: no settings folder: {e}"),
+    }
     for tick in 0..120 {
       std::thread::sleep(std::time::Duration::from_secs(1));
       if SMOKE_REPORTED.load(Ordering::SeqCst) {
@@ -249,9 +302,17 @@ pub fn run() {
       Ok(())
     });
   #[cfg(debug_assertions)]
-  let builder = builder.invoke_handler(tauri::generate_handler![engine_doctor, job_start, job_cancel, smoke_report, smoke_note]);
+  let builder = builder.invoke_handler(tauri::generate_handler![
+    engine_doctor,
+    job_start,
+    job_cancel,
+    settings_get,
+    settings_set,
+    smoke_report,
+    smoke_note
+  ]);
   #[cfg(not(debug_assertions))]
-  let builder = builder.invoke_handler(tauri::generate_handler![engine_doctor, job_start, job_cancel]);
+  let builder = builder.invoke_handler(tauri::generate_handler![engine_doctor, job_start, job_cancel, settings_get, settings_set]);
   builder
     .build(tauri::generate_context!())
     .expect("error while running Wax Drop")

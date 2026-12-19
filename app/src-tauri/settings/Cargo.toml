@@ -1,0 +1,19 @@
+[package]
+name = "wax-drop-settings"
+version = "0.1.0"
+description = "Wax Drop's own settings (app.json): daily sync, sync hour, launch at login, last scheduled run"
+license = "MIT"
+edition = "2024"
+rust-version = "1.92"
+publish = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# Reads app.json in a fresh process, used only by the tests (see tests/support/read_settings.rs).
+[[bin]]
+name = "read-settings"
+path = "tests/support/read_settings.rs"
+test = false
+doc = false
