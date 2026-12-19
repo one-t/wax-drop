@@ -36,14 +36,21 @@ class StateDB:
                     label       TEXT NOT NULL
                 )
             """)
+            # In-place upgrades for databases made by older versions.
+            columns = {r["name"] for r in conn.execute("PRAGMA table_info(videos)")}
+            for column in ("channel", "last_error"):
+                if column not in columns:
+                    conn.execute(f"ALTER TABLE videos ADD COLUMN {column} TEXT")
 
-    def upsert_video(self, video_id: str, playlist_id: str, title: str):
+    def upsert_video(self, video_id: str, playlist_id: str, title: str, channel: str | None = None):
         with self._conn() as conn:
             conn.execute("""
-                INSERT INTO videos (video_id, playlist_id, title, status)
-                VALUES (?, ?, ?, 'pending')
-                ON CONFLICT (video_id, playlist_id) DO UPDATE SET title = excluded.title
-            """, (video_id, playlist_id, title))
+                INSERT INTO videos (video_id, playlist_id, title, channel, status)
+                VALUES (?, ?, ?, ?, 'pending')
+                ON CONFLICT (video_id, playlist_id) DO UPDATE SET
+                    title = excluded.title,
+                    channel = COALESCE(excluded.channel, videos.channel)
+            """, (video_id, playlist_id, title, channel))
 
     def get_pending(self, playlist_id: str) -> list[sqlite3.Row]:
         with self._conn() as conn:
@@ -65,16 +72,43 @@ class StateDB:
         now = datetime.now(timezone.utc).isoformat()
         with self._conn() as conn:
             conn.execute("""
-                UPDATE videos SET status = 'downloaded', downloaded_at = ?
+                UPDATE videos SET status = 'downloaded', downloaded_at = ?, last_error = NULL
                 WHERE video_id = ? AND playlist_id = ?
             """, (now, video_id, playlist_id))
 
-    def mark_failed(self, video_id: str, playlist_id: str):
+    def mark_failed(self, video_id: str, playlist_id: str, error: str | None = None):
         with self._conn() as conn:
             conn.execute("""
-                UPDATE videos SET status = 'failed'
+                UPDATE videos SET status = 'failed', last_error = ?
                 WHERE video_id = ? AND playlist_id = ?
-            """, (video_id, playlist_id))
+            """, (error, video_id, playlist_id))
+
+    def set_last_error(self, video_id: str, playlist_id: str, error: str):
+        with self._conn() as conn:
+            conn.execute(
+                "UPDATE videos SET last_error = ? WHERE video_id = ? AND playlist_id = ?",
+                (error, video_id, playlist_id),
+            )
+
+    def get_tracks(self, playlist_id: str | None = None) -> list[sqlite3.Row]:
+        """Every tracked video (or one playlist's), in playlist order."""
+        query = """
+            SELECT video_id, playlist_id, title, channel, status, downloaded_at, last_error
+            FROM videos {where} ORDER BY playlist_id, rowid
+        """
+        with self._conn() as conn:
+            if playlist_id is None:
+                return conn.execute(query.format(where="")).fetchall()
+            return conn.execute(
+                query.format(where="WHERE playlist_id = ?"), (playlist_id,)
+            ).fetchall()
+
+    def find_video(self, video_id: str) -> list[sqlite3.Row]:
+        with self._conn() as conn:
+            return conn.execute(
+                "SELECT video_id, playlist_id, title, channel, status FROM videos WHERE video_id = ?",
+                (video_id,),
+            ).fetchall()
 
     def sync_membership(self, playlist_id: str, live_ids: set[str]):
         """Mark videos no longer in the playlist as orphaned; restore ones that reappeared."""

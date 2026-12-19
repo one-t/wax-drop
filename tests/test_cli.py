@@ -5,46 +5,8 @@ import pytest
 from click.testing import CliRunner
 
 from auto_dj import cli
-from auto_dj.config import Config, PlaylistEntry
-from auto_dj.db import StateDB
 
-URL = "https://www.youtube.com/playlist?list=PL1"
-
-
-@pytest.fixture
-def env(tmp_path):
-    """Isolated config, state DB and logs; returns a helper namespace."""
-    db = StateDB(tmp_path / "state.db")
-    config = Config(
-        playlists=[PlaylistEntry(url=URL, label="House")],
-        output_dir=tmp_path / "music",
-        download_delay_seconds=0,
-    )
-    downloaded = []
-
-    def fake_download(video_id, output_dir, label, prefetched_info=None):
-        if video_id.startswith("bad"):
-            raise RuntimeError("Video unavailable")
-        downloaded.append(video_id)
-        path = output_dir / f"{video_id}_x.mp3"
-        path.write_bytes(b"")
-        return path
-
-    class Env:
-        pass
-
-    e = Env()
-    e.db, e.config, e.downloaded, e.tmp = db, config, downloaded, tmp_path
-    e.playlist = []
-
-    with patch.object(cli, "StateDB", return_value=db), \
-         patch.object(cli, "load_config", return_value=config), \
-         patch.object(cli, "_check_deps"), \
-         patch.object(cli, "_notify"), \
-         patch.object(cli, "ERRORS_LOG", tmp_path / "errors.log"), \
-         patch.object(cli, "download_track", side_effect=fake_download), \
-         patch.object(cli, "enumerate_playlist", side_effect=lambda url: e.playlist):
-        yield e
+from tests.conftest import URL  # noqa: F401  (re-exported for other test modules)
 
 
 def _videos(*ids):
@@ -168,7 +130,7 @@ def test_dry_run_does_not_need_the_lock(env):
 def test_sync_failure_marks_failed_and_continues(env):
     env.playlist = _videos("bad00000000", "aaaaaaaaaaa")
     result = run("sync")
-    assert result.exit_code == 0, result.output
+    assert result.exit_code == 4, result.output  # finished, with failures
     assert _status(env.db, "bad00000000") == "failed"
     assert env.downloaded == ["aaaaaaaaaaa"]
     assert "Video unavailable" in (env.tmp / "errors.log").read_text()
@@ -263,7 +225,7 @@ def test_notify_skipped_off_macos():
 def test_missing_deps_hint_on_windows():
     with patch("sys.platform", "win32"), patch("shutil.which", return_value=None):
         result = run("sync")
-    assert result.exit_code == 1
+    assert result.exit_code == 2  # required tool missing
     assert "winget install yt-dlp.yt-dlp Gyan.FFmpeg" in result.output
 
 

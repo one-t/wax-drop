@@ -77,11 +77,21 @@ auto-dj retry [--playlist NAME]  # Reset failed downloads to pending
 auto-dj logs [-n 50] [-f]        # Show sync and error logs (-f to follow)
 auto-dj prune [--yes]            # Delete MP3s for videos removed from their playlist
 auto-dj fix-art                  # Embed missing cover art into existing MP3s
+auto-dj tracks [--playlist URL]  # List tracked tracks and their status
+auto-dj redownload VIDEO_ID      # Download one track again (old file kept until it succeeds)
+auto-dj playlist add URL [--label NAME] [--max-tracks N]   # also: playlist edit / remove / probe
+auto-dj config show              # Show settings; change one with: auto-dj config set workers 4
+auto-dj doctor                   # Check yt-dlp / ffmpeg / ffprobe / deno and show file locations
 auto-dj schedule install         # Schedule a daily sync (default: 3:00 AM)
 auto-dj schedule install --hour 6
 auto-dj schedule status          # Show whether the schedule is active
 auto-dj schedule remove          # Remove the schedule
 ```
+
+Exit codes: 0 ok, 1 usage/config error, 2 tool missing, 3 another job running, 4 finished with
+failures. For scripts and the Wax Drop app, most commands also take `--json` or `--events`; see
+[docs/engine-interface.md](docs/engine-interface.md). Note that `playlist`/`config set` rewrite
+`config.toml` without its comments.
 
 ## Scheduled Sync
 

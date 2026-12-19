@@ -20,6 +20,7 @@ class Config:
     playlists: list[PlaylistEntry]
     output_dir: Path = field(default_factory=lambda: Path("~/Music/Auto DJ").expanduser())
     download_delay_seconds: float = 2.0
+    workers: int = 3
 
 
 def sanitize_label(label: str) -> str:
@@ -29,7 +30,7 @@ def sanitize_label(label: str) -> str:
     return safe or "playlist"
 
 
-def load_config() -> Config:
+def load_config(require_playlists: bool = True) -> Config:
     if not CONFIG_PATH.exists():
         raise FileNotFoundError(
             f"Config not found at {CONFIG_PATH}. Run 'auto-dj init' to create one."
@@ -48,10 +49,15 @@ def load_config() -> Config:
             max_tracks=int(entry.get("max_tracks", 0)),
         ))
 
-    if not playlists:
+    if require_playlists and not playlists:
         raise ValueError("No playlists configured. Add at least one [[playlist]] entry.")
 
     output_dir = Path(data.get("output_dir", "~/Music/Auto DJ")).expanduser()
     delay = float(data.get("download_delay_seconds", 2.0))
+    workers = int(data.get("workers", 3))
+    if workers < 1:
+        raise ValueError("workers must be at least 1")
 
-    return Config(playlists=playlists, output_dir=output_dir, download_delay_seconds=delay)
+    return Config(
+        playlists=playlists, output_dir=output_dir, download_delay_seconds=delay, workers=workers,
+    )
