@@ -26,10 +26,10 @@ The UI is a Tauri 2 app (Rust host, the OS's own web view: WebView2 on Windows, 
 - **Over Electron:** same architecture, but Electron bundles Chromium (~150 MB installer vs ~40 MB) and gives nothing extra here since the engine is Python either way.
 - **Over a TypeScript rewrite of the engine:** throws away tested code and the CLI to save one packaging step.
 - **Over pywebview/Flet (all-Python):** one language, but no tray, autostart, notification or single-instance plugins of Tauri's quality; we would rebuild them.
-- Tauri plugins used: `shell` (spawn the sidecar), `updater`, `process` (relaunch), `autostart`, `notification`, `dialog` (folder picker), `opener` (reveal in Finder/Explorer), `single-instance`, plus the core tray API.
+- Tauri plugins used: `updater`, `process` (relaunch), `autostart`, `notification`, `dialog` (folder picker), `opener` (reveal in Finder/Explorer), `single-instance`, plus the core tray API.
 
 ### 2. PyInstaller one-folder build, shipped as an app resource
-`--onedir` starts in well under a second; `--onefile` unpacks to a temp folder on every start (1–3 s, and a common antivirus trigger on Windows). The folder ships in the Tauri bundle's resources and is spawned by absolute path through the shell plugin's scoped command. Built natively on each CI runner (PyInstaller cannot cross-compile).
+`--onedir` starts in well under a second; `--onefile` unpacks to a temp folder on every start (1–3 s, and a common antivirus trigger on Windows). The folder ships in the Tauri bundle's resources (`engine/`) and the Rust side spawns it by absolute path with `std::process` (learned while building: every spawn happens in Rust, so the `shell` plugin and its web-view permissions are not needed). Built natively on each CI runner (PyInstaller cannot cross-compile).
 
 ### 3. App ↔ engine protocol: CLI arguments in, JSON lines out
 Every UI action maps to one engine command (see the `engine-interface` spec): queries use `--json`, jobs use `--events`. The Rust side spawns the command, forwards each stdout line to the web view as a Tauri event, and keeps the child handle for cancel. No socket, no daemon: each job is a process, so a crash in one job cannot wedge the app, and the CLI is exercised by the same code path the app uses.

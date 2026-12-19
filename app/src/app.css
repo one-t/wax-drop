@@ -1,0 +1,38 @@
+/* Colour tokens and type from design/style.md. Dark only in v1. */
+:root {
+  --bg: #1d2125;
+  --chrome: #171a1d;
+  --side: #181b1f;
+  --card: #23282d;
+  --line: #323940;
+  --fg: #e8e4df;
+  --muted: #959ba3;
+  --accent: #8e1b24;
+  --on-accent: #f7e9e6;
+  --accent-soft: rgba(176, 46, 58, 0.2);
+  --accent-ink: #f08d95;
+  --track: #2d3339;
+  --good: #7cc69b;
+  --good-soft: rgba(124, 198, 155, 0.13);
+  --bad: #f08d95;
+  --bad-soft: rgba(240, 141, 149, 0.12);
+
+  --font-display: 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+  --font-ui: -apple-system, 'Segoe UI', Inter, sans-serif;
+
+  color-scheme: dark;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-ui);
+  font-size: 14px;
+}
+
+body {
+  margin: 0;
+}
+
+h1,
+h2 {
+  font-family: var(--font-display);
+  font-weight: 600;
+}

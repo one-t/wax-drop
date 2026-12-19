@@ -30,7 +30,7 @@
 
 ## 4. Desktop app shell
 
-- [ ] 4.1 Scaffold Tauri 2 (product name Wax Drop, identifier `com.one-t.waxdrop`, icons generated with `tauri icon design/icon/wax-drop-icon-1024.png`, CSS tokens from `design/style.md`) + Svelte 5 + Vite + TypeScript in `app/`, with the frozen engine as a bundled resource; verify `tauri dev` opens a window that shows `doctor --json` output
+- [x] 4.1 Scaffold Tauri 2 (product name Wax Drop, identifier `com.one-t.waxdrop`, icons generated with `tauri icon design/icon/wax-drop-icon-1024.png`, CSS tokens from `design/style.md`) + Svelte 5 + Vite + TypeScript in `app/`, with the frozen engine as a bundled resource; verify `tauri dev` opens a window that shows `doctor --json` output
 - [ ] 4.2 Rust job runner: spawn engine commands, stream stdout lines to the UI as events, cancel (stdin `cancel`, SIGTERM, process-tree kill after 10 s), one job at a time; verify with a Rust test using a fake engine script
 - [ ] 4.3 Tray/menu-bar icon (`design/icon/tray-*.png`, template image on macOS, tinted to the taskbar theme on Windows) with Open / Sync now / Quit and a syncing state; closing the window hides it; single instance; verify by hand on macOS and Windows
 - [ ] 4.4 App settings store (`app.json`: sync hour, daily on/off, launch at login, last scheduled run) in the engine's settings folder; verify values survive restart
