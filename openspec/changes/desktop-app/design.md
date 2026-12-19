@@ -69,6 +69,9 @@ On a `v*` tag, a workflow builds on `windows-latest`, an Apple Silicon macOS run
 ### 11. "How to open" guide
 One Markdown source (`app/docs/how-to-open.md`, macOS 15+ and Windows 11 sections with screenshots) is rendered to a PDF attached to each release and bundled into the first-run screen, so it is written once.
 
+### 12. Naming
+The app is **Wax Drop** (window title, tray, installers `Wax Drop_<version>_<arch>.dmg|.exe`, bundle identifier `com.one-t.waxdrop`). The engine, CLI command and settings folder stay `auto-dj`, so existing scripts, the CLI and the migration path are unaffected. "Crate Feed" was rejected because cratefeed.com is a live crate-digging app; Tubecrate, Digger, Siphon and Backspin are also taken in this niche.
+
 ## Risks / Trade-offs
 
 - [Unsigned macOS app: on macOS 15+ "right-click > Open" no longer bypasses Gatekeeper; users must use System Settings > Privacy & Security > Open Anyway] → the guide shows exactly that path with screenshots; the app is ad-hoc signed (Tauri does this) so Apple Silicon runs it at all. Each manually installed new version may show the warning again.
@@ -89,4 +92,4 @@ One Markdown source (`app/docs/how-to-open.md`, macOS 15+ and Windows 11 section
 
 ## Open Questions
 
-- App name and icon for the installer and tray (placeholder: "Auto DJ"). Does not change the specs or tasks.
+- The icon: source artwork still to be made; it plugs into `tauri icon` (task 4.1) and does not change the specs or tasks.

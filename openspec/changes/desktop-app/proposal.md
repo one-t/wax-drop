@@ -4,13 +4,14 @@ auto-dj is a command-line tool: installing it means Python, pip, yt-dlp and ffmp
 
 ## What Changes
 
+- New: the desktop app is named **Wax Drop**. The engine and CLI keep the name `auto-dj`.
 - New: a desktop app for Windows (x64) and macOS (Apple Silicon and Intel) that wraps the existing sync engine. Screens: playlists (add, rename, remove, max tracks), sync with live per-track progress, library status with failed tracks and one-click retry, settings (output folder, workers, delay, schedule).
 - New: the app installs and updates its own copies of yt-dlp and ffmpeg; the user installs nothing else. yt-dlp is kept current because YouTube changes break old versions.
 - New: background sync. The app keeps running in the menu bar / system tray, starts at login if the user wants, and syncs daily at the chosen hour.
 - New: the sync engine reports progress as machine-readable events, so the app (and scripts) can follow a run without parsing human text.
 - New: installers built by CI for both platforms on every tag (`.dmg` for macOS, `.exe` installer for Windows). The owner shares them directly (no public download site); a newer version installs over the old one and keeps settings and state.
 - New: settings and state move to each OS's app-data folder; an existing `~/.config/auto-dj` is migrated on first run. Music files stay where they are.
-- New: builds stay unsigned for now, so a "How to open Auto DJ" guide is shipped next to the installers and shown on the app's first-run screen.
+- New: builds stay unsigned for now, so a "How to open Wax Drop" guide is shipped next to the installers and shown on the app's first-run screen.
 - The app targets DJay Pro only, as today.
 - The `auto-dj` CLI keeps working with the same commands, config file and state database; the app and the CLI share them.
 - Fix while here (each blocks a correct UI): `--dry-run` must not create folders or write state; a sync of an ad-hoc URL must not rename a configured playlist's folder.

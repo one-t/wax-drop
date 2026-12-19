@@ -31,7 +31,7 @@ While builds are unsigned, every release SHALL include a "How to open" guide (on
 - **THEN** the first-run screen includes the same steps, for reference when installing updates or on another machine
 
 ### Requirement: First-run setup
-On first launch the app SHALL guide the user through choosing the music folder (default `~/Music/Auto DJ`), adding that folder to DJay Pro (with platform-specific steps), and adding a first playlist. The user SHALL be able to finish setup without opening any file.
+On first launch the app SHALL guide the user through choosing the music folder (default `~/Music/Wax Drop`; an existing library keeps its folder), adding that folder to DJay Pro (with platform-specific steps), and adding a first playlist. The user SHALL be able to finish setup without opening any file.
 
 #### Scenario: New user
 - **WHEN** a user completes first-run setup with one playlist
