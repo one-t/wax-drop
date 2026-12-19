@@ -25,8 +25,8 @@
 
 ## 3. Engine packaging
 
-- [ ] 3.1 PyInstaller one-folder spec for the engine; verify `dist/auto-dj/auto-dj --version` and `doctor --json` run on this machine
-- [ ] 3.2 CI job (macOS arm64, macOS x64, Windows) that runs pytest and builds the frozen engine; verify the artifacts run `doctor --json` on each runner
+- [x] 3.1 PyInstaller one-folder spec for the engine; verify `dist/auto-dj/auto-dj --version` and `doctor --json` run on this machine
+- [x] 3.2 CI job (macOS arm64, macOS x64, Windows) that runs pytest and builds the frozen engine; verify the artifacts run `doctor --json` on each runner
 
 ## 4. Desktop app shell
 

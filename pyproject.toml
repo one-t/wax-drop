@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "auto-dj"
-version = "0.1.0"
+dynamic = ["version"]
 requires-python = ">=3.11"
 license = "MIT"
 dependencies = [
@@ -19,6 +19,10 @@ auto-dj = "auto_dj.cli:main"
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]
+build = ["pyinstaller>=6.10"]
+
+[tool.setuptools.dynamic]
+version = {attr = "auto_dj.__version__"}
 
 [tool.setuptools.packages.find]
 where = ["."]

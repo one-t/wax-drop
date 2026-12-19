@@ -16,7 +16,7 @@ from pathlib import Path
 
 import click
 
-from . import configedit, proc
+from . import __version__, configedit, proc
 from .config import CONFIG_PATH, Config, PlaylistEntry, load_config, sanitize_label
 from .db import DB_PATH, StateDB
 from .downloader import (
@@ -230,6 +230,7 @@ class _EngineGroup(click.Group):
 
 
 @click.group(cls=_EngineGroup)
+@click.version_option(__version__, prog_name="auto-dj")
 def main():
     """auto-dj: sync YouTube playlists to a local folder for DJay Pro."""
     try:

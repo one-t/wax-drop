@@ -182,6 +182,19 @@ Download failures are appended to `errors.log` in the settings folder, with a ti
 - Downloads made before cover art was fixed have no art; run `auto-dj fix-art` once (not while a sync is running).
 - Private playlists are not supported.
 
+## Building the frozen engine
+
+The desktop app ships the engine as a standalone folder built with PyInstaller (no Python needed
+on the user's machine). Build it on the platform you want it for:
+
+```bash
+uv run --extra build pyinstaller packaging/auto-dj.spec --noconfirm
+dist/auto-dj/auto-dj --version        # dist\auto-dj\auto-dj.exe on Windows
+dist/auto-dj/auto-dj doctor --json
+```
+
+CI builds it on macOS (Apple silicon and Intel) and Windows and keeps each folder as a build artifact.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
