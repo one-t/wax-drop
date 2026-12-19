@@ -59,9 +59,10 @@
 
 ## 8. Releases and distribution
 
-- [ ] 8.1 Tag-triggered workflow: pytest, freeze engine, build app on the three runners, attach installers and the guide PDF to a draft release on `one-t/auto_dj`; verify a `v0.2.0-rc1` tag produces all three installers
-- [ ] 8.2 Version from the tag shown in Settings; installing rc2 over rc1 keeps playlists, state and tools; verify on both platforms
-- [ ] 8.3 "How to open" guide (macOS 15+ and Windows 11, with screenshots) rendered to PDF for releases and bundled into first-run; verify a non-technical tester installs from it unassisted
+- [ ] 8.1 Tauri updater key pair (private key and password as GitHub Actions secrets, a copy in the owner's password manager; public key in the app config); verify a locally signed bundle verifies with the public key
+- [ ] 8.2 Tag-triggered workflow: pytest, freeze engine, build on the three runners, sign update bundles, publish a release with installers, `latest.json` and the guide; verify a `v0.2.0-rc1` tag produces all of them
+- [ ] 8.3 In-app update check at startup and daily, deferred while a job runs, relaunch after install; verify by updating rc1 to rc2 on both platforms with playlists and state kept
+- [ ] 8.4 "How to open" guide (macOS 15+ and Windows 11, with screenshots) linked from release notes, attached as PDF and bundled into first-run; verify a non-technical tester installs from the Releases page unassisted
 
 ## 9. Integration checks
 
@@ -73,4 +74,3 @@
 
 - Archive `fix-sync-bugs-windows-support` and `retry-transient-download-errors` before archiving this change.
 - Later change: code signing and notarization (Apple Developer account; Windows signing certificate or Azure Trusted Signing).
-- Later change: in-app auto-update, if a public download location is set up.

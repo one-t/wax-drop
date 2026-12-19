@@ -9,9 +9,9 @@ auto-dj is a command-line tool: installing it means Python, pip, yt-dlp and ffmp
 - New: the app installs and updates its own copies of yt-dlp and ffmpeg; the user installs nothing else. yt-dlp is kept current because YouTube changes break old versions.
 - New: background sync. The app keeps running in the menu bar / system tray, starts at login if the user wants, and syncs daily at the chosen hour.
 - New: the sync engine reports progress as machine-readable events, so the app (and scripts) can follow a run without parsing human text.
-- New: installers built by CI for both platforms on every tag (`.dmg` for macOS, `.exe` installer for Windows). The owner shares them directly (no public download site); a newer version installs over the old one and keeps settings and state.
+- New: installers built by CI for both platforms on every tag (`.dmg` for macOS, `.exe` installer for Windows) and published on the public `one-t/wax-drop` GitHub Releases page; the app updates itself from there.
 - New: settings and state move to each OS's app-data folder; an existing `~/.config/auto-dj` is migrated on first run. Music files stay where they are.
-- New: builds stay unsigned for now, so a "How to open Wax Drop" guide is shipped next to the installers and shown on the app's first-run screen.
+- New: builds stay unsigned for now, so a "How to open Wax Drop" guide is attached to every release and shown on the app's first-run screen.
 - The app targets DJay Pro only, as today.
 - The `auto-dj` CLI keeps working with the same commands, config file and state database; the app and the CLI share them.
 - Fix while here (each blocks a correct UI): `--dry-run` must not create folders or write state; a sync of an ad-hoc URL must not rename a configured playlist's folder.
@@ -19,7 +19,7 @@ auto-dj is a command-line tool: installing it means Python, pip, yt-dlp and ffmp
 ## Capabilities
 
 ### New Capabilities
-- `desktop-app`: installable Windows/macOS app for non-technical users; first-run setup, playlists, live sync, status/retry, track list with search and re-download, log viewer, prune, cover-art fix, settings, tray with daily sync and launch at login, managed tools, upgrade in place.
+- `desktop-app`: installable Windows/macOS app for non-technical users; first-run setup, playlists, live sync, status/retry, track list with search and re-download, log viewer, prune, cover-art fix, settings, tray with daily sync and launch at login, managed tools, app updates.
 - `engine-interface`: machine-readable surface of the sync engine for the app: a JSON event stream for long-running commands, JSON output for queries, config-editing commands, cancellation, and a tools check.
 
 ### Modified Capabilities
@@ -33,6 +33,6 @@ All modifications are ADDED requirements. `fix-sync-bugs-windows-support` and `r
 
 - New code: a desktop shell (UI + packaging) in a new top-level directory; a frozen, self-contained build of the Python engine per platform.
 - Changed code: `auto_dj/cli.py` (event output, dry-run fix, ad-hoc label fix); small additions for locating bundled yt-dlp/ffmpeg.
-- New CI: GitHub Actions matrix (macOS + Windows runners) that builds installers into a draft release on the private repo.
+- New CI: GitHub Actions matrix (macOS + Windows runners) that builds installers, signs the update files and publishes a GitHub release.
 - Distribution: unsigned builds show a Gatekeeper / SmartScreen warning on first launch until signing is set up (see design).
-- Not addressed: private playlists and age-restricted videos (need YouTube sign-in), Linux builds, an audio player, in-app auto-update (needs a public download location).
+- Not addressed: private playlists and age-restricted videos (need YouTube sign-in), Linux builds, an audio player.

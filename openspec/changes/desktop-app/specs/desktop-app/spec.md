@@ -22,9 +22,9 @@ The system SHALL ship a Windows x64 installer (`.exe`) and macOS disk images (`.
 ### Requirement: Help opening an unsigned app
 While builds are unsigned, every release SHALL include a "How to open" guide (one page per platform, with screenshots) for getting past the macOS Gatekeeper and Windows SmartScreen warnings, and the app's first-run screen SHALL show the same steps.
 
-#### Scenario: Guide shipped with the installers
-- **WHEN** a release is built
-- **THEN** its files include the macOS and Windows installers and the "How to open" guide
+#### Scenario: Guide on the release page
+- **WHEN** a user opens a release on the Releases page
+- **THEN** the release notes link each platform's installer next to the steps for opening it, and the guide is attached as a file
 
 #### Scenario: First launch
 - **WHEN** the app opens for the first time
@@ -167,13 +167,20 @@ The app SHALL download the tools the engine needs (yt-dlp, ffmpeg and anything y
 - **WHEN** updating yt-dlp fails before a sync
 - **THEN** the sync runs with the current yt-dlp and the failure is logged
 
-### Requirement: Upgrade in place
-Installing a newer version over an installed one SHALL keep all settings, playlists, state and managed tools. Settings SHALL show the app version. The app SHALL NOT check for or download app updates itself.
+### Requirement: App updates
+The app SHALL check the public Releases page for a newer version at startup and daily, and offer to install it. It SHALL install only updates signed with the project's update key. An update SHALL NOT start while a job runs. Settings SHALL show the app version. Installing a newer version, in-app or with its installer, SHALL keep all settings, playlists, state and managed tools.
 
-#### Scenario: Install a newer version
-- **GIVEN** version 0.2.0 is installed with three playlists
-- **WHEN** the user runs the 0.3.0 installer
-- **THEN** 0.3.0 opens with the same three playlists, counts and settings
+#### Scenario: Update available
+- **WHEN** a newer signed release is published
+- **THEN** the app offers it, and after the user accepts, installs it and restarts into the new version with the same playlists, counts and settings
+
+#### Scenario: Tampered update
+- **WHEN** an update's signature does not verify
+- **THEN** the app refuses to install it
+
+#### Scenario: Update during a sync
+- **WHEN** the user accepts an update while a sync runs
+- **THEN** the update waits until the sync finishes
 
 ### Requirement: Replace the CLI schedule
 On first run, if a schedule installed by `auto-dj schedule install` exists (launchd job or Task Scheduler task), the app SHALL offer to remove it so that syncs do not run twice.

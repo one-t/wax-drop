@@ -26,7 +26,7 @@ The UI is a Tauri 2 app (Rust host, the OS's own web view: WebView2 on Windows, 
 - **Over Electron:** same architecture, but Electron bundles Chromium (~150 MB installer vs ~40 MB) and gives nothing extra here since the engine is Python either way.
 - **Over a TypeScript rewrite of the engine:** throws away tested code and the CLI to save one packaging step.
 - **Over pywebview/Flet (all-Python):** one language, but no tray, autostart, notification or single-instance plugins of Tauri's quality; we would rebuild them.
-- Tauri plugins used: `shell` (spawn the sidecar), `autostart`, `notification`, `dialog` (folder picker), `opener` (reveal in Finder/Explorer), `single-instance`, plus the core tray API.
+- Tauri plugins used: `shell` (spawn the sidecar), `updater`, `process` (relaunch), `autostart`, `notification`, `dialog` (folder picker), `opener` (reveal in Finder/Explorer), `single-instance`, plus the core tray API.
 
 ### 2. PyInstaller one-folder build, shipped as an app resource
 `--onedir` starts in well under a second; `--onefile` unpacks to a temp folder on every start (1–3 s, and a common antivirus trigger on Windows). The folder ships in the Tauri bundle's resources and is spawned by absolute path through the shell plugin's scoped command. Built natively on each CI runner (PyInstaller cannot cross-compile).
@@ -61,25 +61,25 @@ The engine gets `AUTO_DJ_TOOLS_DIR` and passes `--ffmpeg-location` and `--js-run
 ### 9. UI stack: Svelte 5 + Vite + TypeScript
 Small bundle and little boilerplate for six screens (Setup, Playlists, Sync, Library/Tracks, Logs, Settings). React would also work; Svelte is chosen for size and simplicity, not capability. Styling with plain CSS variables (light/dark follows the OS). No router library: a tab bar.
 
-### 10. Releases: GitHub Actions matrix, direct distribution
-On a `v*` tag, a workflow builds on `windows-latest`, an Apple Silicon macOS runner and an Intel macOS runner: run pytest, freeze the engine, smoke-test it (`doctor --json`), `tauri build`, and attach the three installers plus the "How to open" guide to a **draft release on the private repo**. The owner downloads them and shares them directly (messages, shared drive, USB). No public repo or download site.
-- **No in-app auto-update in v1:** the Tauri updater needs an endpoint the app can reach anonymously, and a private repo's releases are not. Users install a new version over the old one; settings and state live outside the app bundle, so they survive. Revisit if a public download location appears (adding the updater then is one plugin, a key pair and a `latest.json`).
-- Version number from the tag, shown in Settings, so the owner can tell who is behind.
+### 10. Releases: GitHub Actions matrix, public Releases page
+The code is public at `one-t/wax-drop` (MIT). On a `v*` tag, a workflow builds on `windows-latest`, an Apple Silicon macOS runner and an Intel macOS runner: run pytest, freeze the engine, smoke-test it (`doctor --json`), `tauri build`, sign the update artifacts with the Tauri updater key (a GitHub Actions secret; free, separate from OS code signing), and publish a GitHub release with the installers, the update bundles, `latest.json` and the "How to open" guide.
+- The updater endpoint is `https://github.com/one-t/wax-drop/releases/latest/download/latest.json`; the updater's public key is compiled into the app. Losing the private key means existing installs can no longer update, so it is also kept in the owner's password manager.
+- GitHub Actions minutes are free on a public repo.
+- Version number from the tag, shown in Settings.
 
 ### 11. "How to open" guide
-One Markdown source (`app/docs/how-to-open.md`, macOS 15+ and Windows 11 sections with screenshots) is rendered to a PDF attached to each release and bundled into the first-run screen, so it is written once.
+One Markdown source (`app/docs/how-to-open.md`, macOS 15+ and Windows 11 sections with screenshots) is linked from the release notes, attached to each release as a PDF, and bundled into the first-run screen, so it is written once.
 
 ### 12. Naming
 The app is **Wax Drop** (window title, tray, installers `Wax Drop_<version>_<arch>.dmg|.exe`, bundle identifier `com.one-t.waxdrop`). The engine, CLI command and settings folder stay `auto-dj`, so existing scripts, the CLI and the migration path are unaffected. "Crate Feed" was rejected because cratefeed.com is a live crate-digging app; Tubecrate, Digger, Siphon and Backspin are also taken in this niche.
 
 ## Risks / Trade-offs
 
-- [Unsigned macOS app: on macOS 15+ "right-click > Open" no longer bypasses Gatekeeper; users must use System Settings > Privacy & Security > Open Anyway] → the guide shows exactly that path with screenshots; the app is ad-hoc signed (Tauri does this) so Apple Silicon runs it at all. Each manually installed new version may show the warning again.
-- [Friends fall behind on versions with no auto-update; an old app's pinned ffmpeg/Deno URLs may break] → yt-dlp still self-updates (the part YouTube breaks); version shown in Settings; tool download errors say to ask for a newer version.
+- [Unsigned macOS app: on macOS 15+ "right-click > Open" no longer bypasses Gatekeeper; users must use System Settings > Privacy & Security > Open Anyway] → the guide shows exactly that path with screenshots; the app is ad-hoc signed (Tauri does this) so Apple Silicon runs it at all.
+- [Unsigned in-app updates on macOS] → updates downloaded by the Tauri updater are not quarantined, so Gatekeeper's warning appears only on first install.
 - [Unsigned Windows app: SmartScreen "More info > Run anyway"; PyInstaller executables are a frequent antivirus false positive] → one-folder build (fewer heuristics hits than one-file), submit false positives to Microsoft if seen; code signing is the real fix and is a separate later change.
 - [YouTube changes break yt-dlp] → daily yt-dlp self-update before syncs; failures stay `failed` with the reason and can be retried from the UI.
 - [Third-party ffmpeg/Deno download URLs move or vanish] → pinned URLs + checksums in the manifest; an app release updates them; a failed tool download shows an error instead of a half-working app.
-- [GitHub Actions minutes: private repo, macOS minutes count 10×] → build only on tags, cache Rust/pip/npm; roughly 2 macOS builds × ~15 min × 10 = ~300 of the free 2,000 minutes per release.
 - [Two writers: CLI and app on the same machine] → engine-side lock (exit 3) and engine-only writes.
 - [Lost TOML comments when the engine rewrites config] → documented; the app is the expected editor.
 - [WebView differences (WebView2 vs WKWebView)] → no cutting-edge CSS/JS APIs; test both in CI smoke and by hand before a release.
