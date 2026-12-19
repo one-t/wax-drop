@@ -53,6 +53,7 @@ The app keeps a manifest (in the app bundle) of tool URLs and SHA-256 per platfo
 - Deno: required by current yt-dlp to solve YouTube's JavaScript challenges (yt-dlp issue #15012). Official release zip per platform/arch.
 - ffmpeg + ffprobe: Windows from yt-dlp's FFmpeg-Builds (win64 GPL); macOS from martin-riedl.de static builds (arm64 and x86_64; evermeet.cx has no Apple Silicon builds).
 The engine gets `AUTO_DJ_TOOLS_DIR` and passes `--ffmpeg-location` and `--js-runtimes deno:<path>` to yt-dlp. Pins for ffmpeg/Deno change only with an app release; yt-dlp floats because YouTube breaks old versions within weeks.
+- Learned while building: the manifest is `app/src-tauri/tools/manifest.json` (crate `wax-drop-tools`, no Tauri types). yt-dlp/FFmpeg-Builds keeps daily autobuilds only for a few weeks but month-end ones for about two years, so Windows ffmpeg is pinned to a month-end build; that zip is ~206 MB (master branch only, no release-branch builds), so a Windows first run downloads ~275 MB in total, macOS ~140 MB. martin-riedl.de has announced it will stop Intel macOS builds; its pinned 9.1 Intel files still download, but a later ffmpeg bump for Intel needs another source.
 - **Over bundling tools in the installer:** ffmpeg alone is ~70–80 MB per arch, and yt-dlp would be stale by the time a friend installs it.
 - `bpm-tag` is not provided in the app; BPM tagging stays a CLI-only extra (DJay analyses BPM itself).
 

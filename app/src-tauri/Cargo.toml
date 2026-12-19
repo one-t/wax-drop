@@ -9,7 +9,7 @@ edition = "2024"
 rust-version = "1.92"
 
 [workspace]
-members = ["jobs", "settings"]
+members = ["jobs", "settings", "tools"]
 
 [lib]
 name = "wax_drop_lib"
