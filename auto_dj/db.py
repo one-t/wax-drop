@@ -2,7 +2,9 @@ import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 
-DB_PATH = Path("~/.config/auto-dj/state.db").expanduser()
+from .paths import HOME
+
+DB_PATH = HOME / "state.db"
 
 
 class StateDB:
@@ -50,6 +52,14 @@ class StateDB:
                 WHERE playlist_id = ? AND status = 'pending'
                 ORDER BY rowid
             """, (playlist_id,)).fetchall()
+
+    def get_statuses(self, playlist_id: str) -> dict[str, str]:
+        """{video_id: status} for one playlist; read-only."""
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT video_id, status FROM videos WHERE playlist_id = ?", (playlist_id,)
+            ).fetchall()
+            return {r["video_id"]: r["status"] for r in rows}
 
     def mark_downloaded(self, video_id: str, playlist_id: str):
         now = datetime.now(timezone.utc).isoformat()

@@ -6,11 +6,13 @@ import sys
 from pathlib import Path
 from xml.sax.saxutils import escape
 
+from .paths import HOME
+
 PLIST_PATH = Path("~/Library/LaunchAgents/com.autodj.sync.plist").expanduser()
 PLIST_LABEL = "com.autodj.sync"
 WIN_TASK_NAME = "auto-dj-sync"
-WIN_WRAPPER = Path("~/.config/auto-dj/sync.cmd").expanduser()
-LOG_PATH = Path("~/.config/auto-dj/sync.log").expanduser()
+WIN_WRAPPER = HOME / "sync.cmd"
+LOG_PATH = HOME / "sync.log"
 
 
 def _plist_content(auto_dj_path: str, hour: int, log_path: str, path_env: str) -> str:

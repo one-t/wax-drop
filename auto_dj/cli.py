@@ -1,7 +1,6 @@
 import collections
 import itertools
 import queue
-import shutil
 import sys
 import threading
 import time
@@ -15,12 +14,20 @@ import click
 
 from .config import CONFIG_PATH, Config, PlaylistEntry, load_config, sanitize_label
 from .db import StateDB
-from .downloader import add_missing_art, download_track, make_filename, retag_album
+from .downloader import (
+    add_missing_art, download_track, make_filename, remove_temp_files, retag_album,
+)
+from .lock import JobRunning, job_lock
+from .paths import HOME, migrate_legacy
 from .playlist import enumerate_playlist
 from .scheduler import install_schedule, schedule_status, uninstall_schedule
+from .tools import find_tool, searched_locations
 
-ERRORS_LOG = Path("~/.config/auto-dj/errors.log").expanduser()
-SYNC_LOG = Path("~/.config/auto-dj/sync.log").expanduser()
+ERRORS_LOG = HOME / "errors.log"
+SYNC_LOG = HOME / "sync.log"
+LOCK_PATH = HOME / "job.lock"
+
+EXIT_JOB_RUNNING = 3
 
 SAMPLE_CONFIG = """\
 # auto-dj configuration
@@ -100,10 +107,10 @@ def _label_from_url(url: str) -> str:
 
 
 def _check_deps():
-    missing = [tool for tool in ("yt-dlp", "ffmpeg") if not shutil.which(tool)]
+    missing = [tool for tool in ("yt-dlp", "ffmpeg") if not find_tool(tool)]
     if missing:
         tools = ", ".join(missing)
-        click.echo(f"Error: Required tool(s) not found on PATH: {tools}", err=True)
+        click.echo(f"Error: Required tool(s) not found in {searched_locations()}: {tools}", err=True)
         if sys.platform == "win32":
             hint = "winget install yt-dlp.yt-dlp Gyan.FFmpeg"
         else:
@@ -118,6 +125,22 @@ def _load_config_or_exit() -> Config:
     except (FileNotFoundError, ValueError, tomllib.TOMLDecodeError) as e:
         click.echo(f"Error: {e}", err=True)
         sys.exit(1)
+
+
+class _exclusive_job:
+    """Run a command body under the job lock; exit with code 3 if another job holds it."""
+
+    def __enter__(self):
+        self._cm = job_lock(LOCK_PATH)
+        try:
+            self._cm.__enter__()
+        except JobRunning as e:
+            click.echo(f"Error: {e}. Try again when it has finished.", err=True)
+            sys.exit(EXIT_JOB_RUNNING)
+        return self
+
+    def __exit__(self, *exc):
+        return self._cm.__exit__(*exc)
 
 
 def _log_error(identifier: str, message: str):
@@ -157,6 +180,11 @@ def _follow(path: Path, n: int):
 @click.group()
 def main():
     """auto-dj: sync YouTube playlists to a local folder for DJay Pro."""
+    try:
+        if migrate_legacy():
+            click.echo(f"Moved settings, state and logs to {HOME}", err=True)
+    except OSError as e:
+        click.echo(f"Warning: could not move settings to {HOME}: {e}", err=True)
 
 
 @main.command()
@@ -192,11 +220,57 @@ def sync(urls, limit, delay, dry_run, workers):
             config = load_config()
         except (FileNotFoundError, ValueError):
             config = Config(playlists=[])
-        playlists = [PlaylistEntry(url=u, label=_label_from_url(u)) for u in urls]
+        playlists = [_adhoc_entry(u, config) for u in urls]
     else:
         config = _load_config_or_exit()
         playlists = config.playlists
 
+    if dry_run:
+        _dry_run(config, playlists, limit)
+        return
+    with _exclusive_job():
+        _run_sync(config, playlists, limit, delay, workers)
+
+
+def _adhoc_entry(url: str, config: Config) -> PlaylistEntry:
+    """Entry for a URL given on the command line.
+
+    A configured playlist keeps its configured label; an unconfigured one keeps the label it
+    was last synced under, else its list ID. Either way no folder is renamed by an ad-hoc run.
+    """
+    for entry in config.playlists:
+        if entry.url == url or _label_from_url(entry.url) == _label_from_url(url):
+            return PlaylistEntry(url=entry.url, label=entry.label, max_tracks=entry.max_tracks)
+    stored = StateDB().get_label(url)
+    return PlaylistEntry(url=url, label=stored or _label_from_url(url))
+
+
+def _dry_run(config: Config, playlists: list[PlaylistEntry], limit: int | None):
+    """List what a sync would download. Writes nothing: no folders, renames, tags or DB rows."""
+    db = StateDB()
+    would = 0
+    for playlist in playlists:
+        click.echo(f"\nPlaylist: {playlist.label}")
+        click.echo("  Enumerating playlist...")
+        try:
+            videos = enumerate_playlist(playlist.url)
+        except Exception as e:
+            click.echo(f"  Error: {e}", err=True)
+            continue
+        if playlist.max_tracks > 0:
+            videos = videos[-playlist.max_tracks:]
+        click.echo(f"  Found {len(videos)} videos")
+        statuses = db.get_statuses(playlist.url)
+        pending = [v for v in videos if statuses.get(v["id"], "pending") == "pending"]
+        if limit is not None:
+            pending = pending[:max(0, limit - would)]
+        for video in pending:
+            click.echo(f"  ~ {video['title'][:60]}  (would download)")
+            would += 1
+    click.echo(f"\nWould download {would} track(s).")
+
+
+def _run_sync(config: Config, playlists: list[PlaylistEntry], limit, delay, workers):
     db = StateDB()
     effective_delay = delay if delay is not None else config.download_delay_seconds
     downloaded_count = 0
@@ -218,6 +292,9 @@ def sync(urls, limit, delay, dry_run, workers):
                 click.echo(f"  Renamed folder: {sanitize_label(stored_label)} → {sanitize_label(playlist.label)}")
 
         playlist_dir.mkdir(parents=True, exist_ok=True)
+        stale = remove_temp_files(playlist_dir)
+        if stale:
+            click.echo(f"  Removed {stale} leftover temporary file(s)")
         if first_run:
             click.echo(DJAY_SETUP)
             first_run = False
@@ -261,12 +338,6 @@ def sync(urls, limit, delay, dry_run, workers):
             pending = pending[:max(0, limit - downloaded_count)]
 
         if not pending:
-            continue
-
-        if dry_run:
-            for row in pending:
-                click.echo(f"  ~ {row['title'][:60]}  (would download)")
-                downloaded_count += 1
             continue
 
         result_q: queue.Queue = queue.Queue()
@@ -321,9 +392,7 @@ def sync(urls, limit, delay, dry_run, workers):
 
         status.stop()
 
-    if dry_run:
-        click.echo(f"\nWould download {downloaded_count} track(s).")
-    elif downloaded_count == 0:
+    if downloaded_count == 0:
         if failed_count:
             click.echo(f"\nNo tracks downloaded; {failed_count} download(s) failed (see {ERRORS_LOG}).")
         elif enum_errors:
@@ -419,6 +488,11 @@ def logs(follow, lines):
 def prune(yes):
     """Remove MP3s for videos no longer in their source playlist."""
     config = _load_config_or_exit()
+    with _exclusive_job():
+        _prune(config, yes)
+
+
+def _prune(config: Config, yes: bool):
     db = StateDB()
     deleted = 0
 
@@ -457,6 +531,11 @@ def prune(yes):
 def fix_art(workers):
     """Embed missing cover art into already-downloaded MP3s."""
     config = _load_config_or_exit()
+    with _exclusive_job():
+        _fix_art(config, workers)
+
+
+def _fix_art(config: Config, workers: int):
     files = []
     for playlist in config.playlists:
         playlist_dir = config.output_dir / sanitize_label(playlist.label)

@@ -3,7 +3,9 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
-CONFIG_PATH = Path("~/.config/auto-dj/config.toml").expanduser()
+from .paths import HOME
+
+CONFIG_PATH = HOME / "config.toml"
 
 
 @dataclass
