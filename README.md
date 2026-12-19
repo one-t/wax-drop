@@ -122,3 +122,7 @@ Download failures are appended to `~/.config/auto-dj/errors.log` with a timestam
 - If [`bpm-tag`](https://www.pogo.org.uk/~mark/bpm-tools/) is installed, a BPM tag is added too.
 - Downloads made before cover art was fixed have no art; run `auto-dj fix-art` once (not while a sync is running).
 - Private playlists are not supported.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

@@ -6,6 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "auto-dj"
 version = "0.1.0"
 requires-python = ">=3.11"
+license = "MIT"
 dependencies = [
     "click>=8.0",
     "yt-dlp>=2024.1.0",
