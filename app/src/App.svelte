@@ -1,5 +1,6 @@
 <script lang="ts">
   import { invoke } from '@tauri-apps/api/core'
+  import { listen } from '@tauri-apps/api/event'
 
   type Tool = { required: boolean; found: boolean; path: string | null; version: string | null }
   type Doctor = {
@@ -9,9 +10,30 @@
     paths: Record<string, string>
   }
 
+  type JobEvent =
+    | { kind: 'line'; stream: 'stdout' | 'stderr'; line: string }
+    | { kind: 'finished'; code: number | null; cancelled: boolean; killed: boolean }
+
   let raw = $state('')
   let doctor = $state<Doctor | null>(null)
   let error = $state('')
+
+  // Engine job output, streamed by the Rust job runner (task 4.2). The screens in group 6 build
+  // on this; for now the last job's lines are shown as they arrive.
+  let jobLines = $state<JobEvent[]>([])
+  let jobEnd = $state<Extract<JobEvent, { kind: 'finished' }> | null>(null)
+
+  listen<JobEvent>('job', ({ payload }) => {
+    if (payload.kind === 'finished') {
+      jobEnd = payload
+    } else {
+      if (jobEnd) {
+        jobEnd = null
+        jobLines = []
+      }
+      jobLines.push(payload)
+    }
+  })
 
   invoke<string>('engine_doctor')
     .then((out) => {
@@ -54,6 +76,24 @@
   {:else}
     <p class="muted">Checking the sync engine…</p>
   {/if}
+
+  {#if jobLines.length || jobEnd}
+    <section class="card">
+      <h2>Engine job</h2>
+      <div class="log">
+        {#each jobLines as l}
+          {#if l.kind === 'line'}<div class={l.stream === 'stderr' ? 'muted' : ''}>{l.line}</div>{/if}
+        {/each}
+      </div>
+      {#if jobEnd}
+        <p data-job-finished>
+          Job finished: exit code {jobEnd.code ?? 'none'}{jobEnd.cancelled ? ', cancelled' : ''}{jobEnd.killed
+            ? ', stopped by force'
+            : ''}
+        </p>
+      {/if}
+    </section>
+  {/if}
 </main>
 
 <style>
@@ -61,6 +101,7 @@
     padding: 24px 32px;
   }
   .card {
+    margin-bottom: 16px;
     background: var(--card);
     border: 1px solid var(--line);
     border-radius: 12px;
@@ -77,7 +118,9 @@
     display: inline-block;
     width: 5em;
   }
-  pre {
+  pre,
+  .log {
+    font-family: monospace;
     white-space: pre-wrap;
     word-break: break-all;
     font-size: 12px;
