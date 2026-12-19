@@ -27,7 +27,7 @@ pip install -e .
 auto-dj init
 ```
 
-This creates `~/.config/auto-dj/config.toml`. Edit it to add your playlists:
+This creates `config.toml` in the settings folder (see [Where files live](#where-files-live)). Edit it to add your playlists:
 
 ```toml
 output_dir = "~/Music/Auto DJ"
@@ -91,26 +91,53 @@ auto-dj schedule install --hour 6 # daily at 6:00 AM
 auto-dj schedule remove           # remove
 ```
 
-Logs are written to `~/.config/auto-dj/sync.log`.
+Logs are written to `sync.log` in the settings folder.
 
 - **macOS:** a launchd plist at `~/Library/LaunchAgents/com.autodj.sync.plist`. It saves the `PATH` of the shell you run `schedule install` from, so run it from a terminal where `yt-dlp` and `ffmpeg` work. Schedules installed before this fix lack `PATH` and fail with "not found on PATH"; reinstall with `auto-dj schedule remove && auto-dj schedule install --hour H`.
-- **Windows:** a Task Scheduler task `auto-dj-sync` that runs `~/.config/auto-dj/sync.cmd`.
+- **Windows:** a Task Scheduler task `auto-dj-sync` that runs `sync.cmd` from the settings folder.
 
 ## Windows
 
 ```powershell
 winget install Python.Python.3.12 yt-dlp.yt-dlp Gyan.FFmpeg
 pip install -e .
-auto-dj init          # creates C:\Users\<you>\.config\auto-dj\config.toml
+auto-dj init          # creates %LOCALAPPDATA%\auto-dj\config.toml
 auto-dj sync
 auto-dj schedule install --hour 3
 ```
 
 Point DJay Pro for Windows at your `output_dir` (default `C:\Users\<you>\Music\Auto DJ`). Desktop notifications are macOS-only.
 
+## Where files live
+
+Settings (`config.toml`), sync state (`state.db`) and logs (`sync.log`, `errors.log`) live in one folder:
+
+| OS | Settings folder |
+|---|---|
+| macOS | `~/Library/Application Support/auto-dj` |
+| Windows | `%LOCALAPPDATA%\auto-dj` |
+| Linux | `~/.config/auto-dj` |
+
+Set `AUTO_DJ_HOME` to use a different folder. Your MP3s stay in `output_dir`; nothing here moves them.
+
+**Upgrading from an older version (macOS, Windows):** the first command you run moves `config.toml`,
+`state.db` and the logs out of `~/.config/auto-dj` into the folder above and leaves a `MOVED.txt`
+there saying where they went. It does this only once, and never if the new folder already has a
+`config.toml`. If you had a schedule installed, run `auto-dj schedule install` again so the scheduled
+sync writes its log to the new folder.
+
+**Tools:** yt-dlp and ffmpeg are looked up in `AUTO_DJ_TOOLS_DIR` first (the Wax Drop app keeps
+its own copies there, plus Deno, which yt-dlp needs for YouTube), then on your `PATH`. Keep yt-dlp
+up to date (`yt-dlp -U`, `brew upgrade yt-dlp`): old versions get `HTTP Error 403` from YouTube.
+
+**One job at a time:** `sync`, `prune` and `fix-art` take a lock (`job.lock` in the settings
+folder). If another one is already running, the command stops with exit code 3. The lock is
+released when the job ends, even if it crashes or is killed. `sync --dry-run` doesn't need it and
+writes nothing.
+
 ## Error Log
 
-Download failures are appended to `~/.config/auto-dj/errors.log` with a timestamp and video ID.
+Download failures are appended to `errors.log` in the settings folder, with a timestamp and video ID.
 
 ## Notes
 

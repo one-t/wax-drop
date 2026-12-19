@@ -99,3 +99,50 @@ def test_other_errors_not_retried(tmp_path):
     calls, sleeps, error = _download(tmp_path, "ERROR: [youtube] x: Video unavailable")
     assert (calls, sleeps) == (1, [])
     assert "Video unavailable" in str(error)
+
+
+def test_failed_download_removes_its_temp_files(tmp_path):
+    other_temp = tmp_path / "zzzzzzzzzzz.webm.part"
+    other_temp.write_bytes(b"other download in progress")
+    finished = tmp_path / "abcdefghijk_Old title.mp3"
+    finished.write_bytes(b"finished")
+
+    def failing_ytdlp(*args, **kwargs):
+        (tmp_path / "abcdefghijk.webm.part").write_bytes(b"partial")
+        (tmp_path / "abcdefghijk.webm.ytdl").write_bytes(b"state")
+        return MagicMock(returncode=1, stderr="ERROR: interrupted")
+
+    info = {"title": "Title", "channel": "C", "thumbnail": None}
+    with patch("subprocess.run", side_effect=failing_ytdlp):
+        try:
+            downloader.download_track("abcdefghijk", tmp_path, "L", prefetched_info=info)
+        except RuntimeError:
+            pass
+    assert sorted(p.name for p in tmp_path.iterdir()) == [
+        "abcdefghijk_Old title.mp3", "zzzzzzzzzzz.webm.part",
+    ]
+
+
+def test_remove_temp_files_keeps_finished_tracks(tmp_path):
+    for name in ("aaaaaaaaaaa.mp3", "bbbbbbbbbbb.webm.part", "ccccccccccc_Song.mp3",
+                 "dd-dd_dd-dd.m4a", "notes.txt"):
+        (tmp_path / name).write_bytes(b"")
+    assert downloader.remove_temp_files(tmp_path) == 3
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["ccccccccccc_Song.mp3", "notes.txt"]
+
+
+def test_ytdlp_uses_managed_tools(tmp_path, monkeypatch):
+    folder = tmp_path / "tools"
+    folder.mkdir()
+    for name in ("yt-dlp", "ffmpeg"):
+        (folder / name).write_text("")
+    monkeypatch.setenv("AUTO_DJ_TOOLS_DIR", str(folder))
+    out = tmp_path / "out"
+    out.mkdir()
+    with patch("subprocess.run", side_effect=_run_results(out, None)) as run, \
+         patch.object(downloader, "_embed_metadata"), patch.object(downloader, "_tag_bpm"), \
+         patch("shutil.which", return_value=None):
+        downloader.download_track("abcdefghijk", out, "L",
+                                  prefetched_info={"title": "T", "channel": "C"})
+    argv = run.call_args.args[0]
+    assert argv[:3] == [str(folder / "yt-dlp"), "--ffmpeg-location", str(folder)]

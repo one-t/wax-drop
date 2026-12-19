@@ -2,12 +2,13 @@ import json
 import subprocess
 
 from .downloader import hqdefault_url
+from .tools import ytdlp_command
 
 
 def enumerate_playlist(url: str) -> list[dict]:
     """Return list of {"id": ..., "title": ...} for all videos in the playlist."""
     result = subprocess.run(
-        ["yt-dlp", "--flat-playlist", "--dump-single-json", "--no-warnings", url],
+        [*ytdlp_command(), "--flat-playlist", "--dump-single-json", "--no-warnings", url],
         capture_output=True, text=True, timeout=120,
     )
     if result.returncode != 0:

@@ -9,6 +9,8 @@ from pathlib import Path
 from mutagen.id3 import APIC, ID3, TALB, TIT2, TPE1
 from mutagen.mp3 import MP3
 
+from .tools import ytdlp_command
+
 
 def sanitize_title(title: str, max_len: int = 100) -> str:
     return re.sub(r"[^A-Za-z0-9 _-]", "_", title)[:max_len]
@@ -32,7 +34,7 @@ def split_artist_title(title: str, channel: str) -> tuple[str, str]:
 def _get_video_info(video_id: str) -> dict:
     url = f"https://www.youtube.com/watch?v={video_id}"
     result = subprocess.run(
-        ["yt-dlp", "--dump-single-json", "--no-playlist", "--no-warnings", url],
+        [*ytdlp_command(), "--dump-single-json", "--no-playlist", "--no-warnings", url],
         capture_output=True, text=True, timeout=60,
     )
     if result.returncode != 0:
@@ -107,6 +109,29 @@ def _tag_bpm(path: Path):
 
 RETRY_403_DELAYS = (5, 15)
 
+# Temporary files are named "<11-char video id>.<ext>" (e.g. "<id>.webm.part", "<id>.mp3");
+# finished files are "<id>_<title>.mp3", so the 12th character tells them apart.
+_TEMP_NAME = re.compile(r"^[A-Za-z0-9_-]{11}\.")
+
+
+def remove_temp_files(output_dir: Path, video_id: str | None = None) -> int:
+    """Delete temporary download files in output_dir (one video's, or all). Return the count."""
+    if not output_dir.is_dir():
+        return 0
+    removed = 0
+    for path in output_dir.iterdir():
+        name = path.name
+        if not path.is_file() or not _TEMP_NAME.match(name):
+            continue
+        if video_id is not None and not name.startswith(f"{video_id}."):
+            continue
+        try:
+            path.unlink()
+            removed += 1
+        except OSError:
+            pass  # still open (e.g. Windows); the next sync's start-up cleanup gets it
+    return removed
+
 
 def download_track(
     video_id: str,
@@ -114,7 +139,23 @@ def download_track(
     playlist_label: str,
     prefetched_info: dict | None = None,
 ) -> Path:
-    """Download audio for video_id into output_dir, embed metadata, return final MP3 path."""
+    """Download audio for video_id into output_dir, embed metadata, return final MP3 path.
+
+    On any failure (or interruption) the video's temporary files are removed.
+    """
+    try:
+        return _download_track(video_id, output_dir, playlist_label, prefetched_info)
+    except BaseException:
+        remove_temp_files(output_dir, video_id)
+        raise
+
+
+def _download_track(
+    video_id: str,
+    output_dir: Path,
+    playlist_label: str,
+    prefetched_info: dict | None,
+) -> Path:
     info = prefetched_info if prefetched_info is not None else _get_video_info(video_id)
     title = info.get("title", video_id)
     channel = info.get("channel") or info.get("uploader") or "Unknown"
@@ -133,7 +174,7 @@ def download_track(
     for delay in (*RETRY_403_DELAYS, None):
         result = subprocess.run(
             [
-                "yt-dlp", "--extract-audio", "--audio-format", "mp3",
+                *ytdlp_command(), "--extract-audio", "--audio-format", "mp3",
                 "--audio-quality", "320K", "--no-playlist", "--no-warnings",
                 "-o", temp_template, url,
             ],

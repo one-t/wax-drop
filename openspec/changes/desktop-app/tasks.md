@@ -2,14 +2,14 @@
 
 ## 1. Engine: paths, locking, cleanup
 
-- [ ] 1.1 Add a settings-folder resolver (macOS/Windows/other, `AUTO_DJ_HOME` override) and use it for config, state and logs; verify with tests that patch `sys.platform` and the env var
-- [ ] 1.2 Migrate `~/.config/auto-dj` into the new folder on first command (move config/state/logs, write `MOVED.txt`, never touch MP3s); verify with a test on a temp home that `status` counts match before and after
-- [ ] 1.3 Exclusive job lock for `sync`/`prune`/`fix-art`/`redownload` with stale-lock takeover and exit code 3; verify with tests for held, stale and released locks
-- [ ] 1.4 Tool lookup via `AUTO_DJ_TOOLS_DIR` then `PATH`, passing `--ffmpeg-location` and `--js-runtimes deno:<path>` to yt-dlp when present; verify with tests on the built yt-dlp command line
-- [ ] 1.5 Delete a video's temporary files on failure and stale temporaries at sync start; verify with a test where the fake yt-dlp leaves `<id>.webm.part`
-- [ ] 1.6 Dry run writes nothing (no mkdir, rename, retag or DB write); verify with a test that compares the temp dir and DB before and after
-- [ ] 1.7 Ad-hoc URL sync uses the configured label when the URL is configured and never relabels; verify with a regression test
-- [ ] 1.8 Update README (settings location, migration, lock, reinstall-schedule note); verify the documented commands run
+- [x] 1.1 Add a settings-folder resolver (macOS/Windows/other, `AUTO_DJ_HOME` override) and use it for config, state and logs; verify with tests that patch `sys.platform` and the env var
+- [x] 1.2 Migrate `~/.config/auto-dj` into the new folder on first command (move config/state/logs, write `MOVED.txt`, never touch MP3s); verify with a test on a temp home that `status` counts match before and after
+- [x] 1.3 Exclusive job lock for `sync`/`prune`/`fix-art`/`redownload` with stale-lock takeover and exit code 3; verify with tests for held, stale and released locks (`redownload` gets the same lock when it is added in 2.x)
+- [x] 1.4 Tool lookup via `AUTO_DJ_TOOLS_DIR` then `PATH`, passing `--ffmpeg-location` and `--js-runtimes deno:<path>` to yt-dlp when present; verify with tests on the built yt-dlp command line
+- [x] 1.5 Delete a video's temporary files on failure and stale temporaries at sync start; verify with a test where the fake yt-dlp leaves `<id>.webm.part`
+- [x] 1.6 Dry run writes nothing (no mkdir, rename, retag or DB write); verify with a test that compares the temp dir and DB before and after
+- [x] 1.7 Ad-hoc URL sync uses the configured label when the URL is configured and never relabels; verify with a regression test
+- [x] 1.8 Update README (settings location, migration, lock, reinstall-schedule note); verify the documented commands run
 
 ## 2. Engine: machine-readable interface
 

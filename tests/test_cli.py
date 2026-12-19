@@ -87,12 +87,82 @@ def test_sync_limit(env):
     assert len(env.db.get_pending(URL)) == 2
 
 
-def test_sync_dry_run(env):
+def test_sync_dry_run_writes_nothing(env):
     env.playlist = _videos("aaaaaaaaaaa")
     result = run("sync", "--dry-run")
+    assert result.exit_code == 0, result.output
     assert "Would download 1 track(s)" in result.output
     assert env.downloaded == []
-    assert _status(env.db, "aaaaaaaaaaa") == "pending"
+    assert not (env.tmp / "music").exists()
+    with env.db._conn() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM videos").fetchone()[0] == 0
+        assert conn.execute("SELECT COUNT(*) FROM playlists").fetchone()[0] == 0
+
+
+def test_sync_dry_run_skips_downloaded(env):
+    env.playlist = _videos("aaaaaaaaaaa")
+    run("sync")
+    env.playlist = _videos("aaaaaaaaaaa", "bbbbbbbbbbb")
+    result = run("sync", "--dry-run")
+    assert "Would download 1 track(s)" in result.output
+    assert "Title bbbbbbbbbbb" in result.output and "Title aaaaaaaaaaa" not in result.output
+
+
+def test_adhoc_sync_of_configured_url_keeps_label(env):
+    env.playlist = _videos("aaaaaaaaaaa")
+    run("sync")
+    house = env.tmp / "music" / "House"
+    assert house.is_dir()
+    env.playlist = _videos("aaaaaaaaaaa", "bbbbbbbbbbb")
+    result = run("sync", URL + "&si=share")
+    assert result.exit_code == 0, result.output
+    assert "Playlist: House" in result.output
+    assert (house / "bbbbbbbbbbb_x.mp3").exists()
+    assert not (env.tmp / "music" / "PL1").exists()
+    assert env.db.get_label(URL) == "House"
+
+
+def test_adhoc_sync_of_unconfigured_url_keeps_stored_label(env):
+    other = "https://www.youtube.com/playlist?list=PL2"
+    env.db.set_label(other, "Old Name")
+    (env.tmp / "music" / "Old Name").mkdir(parents=True)
+    env.playlist = _videos("ccccccccccc")
+    result = run("sync", other)
+    assert result.exit_code == 0, result.output
+    assert (env.tmp / "music" / "Old Name" / "ccccccccccc_x.mp3").exists()
+    assert not (env.tmp / "music" / "PL2").exists()
+
+
+def test_sync_removes_leftover_temp_files(env):
+    house = env.tmp / "music" / "House"
+    house.mkdir(parents=True)
+    (house / "zzzzzzzzzzz.webm.part").write_bytes(b"x")
+    (house / "yyyyyyyyyyy_Keep me.mp3").write_bytes(b"x")
+    env.playlist = []
+    result = run("sync")
+    assert "Removed 1 leftover temporary file(s)" in result.output
+    assert not (house / "zzzzzzzzzzz.webm.part").exists()
+    assert (house / "yyyyyyyyyyy_Keep me.mp3").exists()
+
+
+@pytest.mark.parametrize("command", [["sync"], ["prune", "--yes"], ["fix-art"]])
+def test_jobs_exit_3_while_another_job_runs(env, command):
+    from auto_dj.lock import job_lock
+    env.playlist = _videos("aaaaaaaaaaa")
+    with job_lock(cli.LOCK_PATH):
+        result = run(*command)
+    assert result.exit_code == 3, result.output
+    assert "Another auto-dj job is running" in result.output
+    assert env.downloaded == []
+
+
+def test_dry_run_does_not_need_the_lock(env):
+    from auto_dj.lock import job_lock
+    env.playlist = _videos("aaaaaaaaaaa")
+    with job_lock(cli.LOCK_PATH):
+        result = run("sync", "--dry-run")
+    assert result.exit_code == 0, result.output
+
 
 
 def test_sync_failure_marks_failed_and_continues(env):
