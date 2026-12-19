@@ -1,3 +1,4 @@
+import sys
 import pytest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -135,8 +136,9 @@ def test_remove_temp_files_keeps_finished_tracks(tmp_path):
 def test_ytdlp_uses_managed_tools(tmp_path, monkeypatch):
     folder = tmp_path / "tools"
     folder.mkdir()
+    exe = ".exe" if sys.platform == "win32" else ""
     for name in ("yt-dlp", "ffmpeg"):
-        (folder / name).write_text("")
+        (folder / f"{name}{exe}").write_text("")
     monkeypatch.setenv("AUTO_DJ_TOOLS_DIR", str(folder))
     out = tmp_path / "out"
     out.mkdir()
@@ -146,7 +148,7 @@ def test_ytdlp_uses_managed_tools(tmp_path, monkeypatch):
         downloader.download_track("abcdefghijk", out, "L",
                                   prefetched_info={"title": "T", "channel": "C"})
     argv = run.call_args.args[0]
-    assert argv[:3] == [str(folder / "yt-dlp"), "--ffmpeg-location", str(folder)]
+    assert argv[:3] == [str(folder / f"yt-dlp{exe}"), "--ffmpeg-location", str(folder)]
 
 
 def test_cancel_during_403_backoff_stops_and_cleans_up(tmp_path):

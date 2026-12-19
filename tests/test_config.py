@@ -69,7 +69,7 @@ def test_custom_output_dir():
     with tempfile.TemporaryDirectory() as tmpdir:
         config_path = Path(tmpdir) / "config.toml"
         _write(config_path, f"""
-output_dir = "{tmpdir}"
+output_dir = '{tmpdir}'
 
 [[playlist]]
 url = "https://www.youtube.com/playlist?list=test"

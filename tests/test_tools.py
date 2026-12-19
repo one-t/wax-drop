@@ -1,3 +1,4 @@
+from pathlib import Path
 import sys
 from unittest.mock import patch
 
@@ -42,7 +43,7 @@ def test_ytdlp_command_path_only(monkeypatch):
     with patch("shutil.which", side_effect=which.get):
         cmd = tools.ytdlp_command()
     # deno on PATH is found by yt-dlp itself; --js-runtimes is only passed for the managed one
-    assert cmd == ["/opt/homebrew/bin/yt-dlp", "--ffmpeg-location", "/opt/homebrew/bin"]
+    assert cmd == ["/opt/homebrew/bin/yt-dlp", "--ffmpeg-location", str(Path("/opt/homebrew/bin"))]
 
 
 def test_missing_everything(monkeypatch):

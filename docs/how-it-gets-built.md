@@ -23,7 +23,7 @@ one pull request at a time. This is its runbook; humans are welcome to follow it
    small; a big group is split into several PRs, in order).
 3. **Branch** from fresh `main`: `bug-<n>-<slug>` or `group-<n>-<slug>`.
 4. **Test first.** Every behaviour change gets a test. Before pushing: `uv run --extra dev pytest -q`,
-   `uvx ruff check --select F,E9 auto_dj tests`, `openspec validate --all --strict`.
+   `uvx ruff check --select F,E9 auto_dj tests`, `openspec validate --all` and `openspec validate desktop-app --strict`.
    Pre-existing lint warnings are left alone; only new ones are fixed.
 5. **Do the `verify:` clause for real.** Run the command, the build, the real download. What can
    only be checked on macOS or Windows is checked by CI on those runners. A task is ticked in

@@ -13,6 +13,7 @@ def no_override(monkeypatch):
 
 def test_macos_home(no_override, tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))  # Path.home() on Windows
     with patch("sys.platform", "darwin"):
         assert paths.home_dir() == tmp_path / "Library" / "Application Support" / "auto-dj"
 
