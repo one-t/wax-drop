@@ -59,7 +59,7 @@ The engine gets `AUTO_DJ_TOOLS_DIR` and passes `--ffmpeg-location` and `--js-run
 `~/Library/Application Support/auto-dj` (macOS) and `%LOCALAPPDATA%\auto-dj` (Windows, local not roaming: `state.db` is machine-specific). One resolver in the engine (`AUTO_DJ_HOME` override for tests); the app reads the path from `doctor --json` rather than computing it. Migration moves config, state and logs, never MP3s, since DJay Pro's library points at the music files.
 
 ### 9. UI stack: Svelte 5 + Vite + TypeScript
-Small bundle and little boilerplate for six screens (Setup, Playlists, Sync, Library/Tracks, Logs, Settings). React would also work; Svelte is chosen for size and simplicity, not capability. Styling with plain CSS variables (light/dark follows the OS). No router library: a tab bar.
+Small bundle and little boilerplate for six screens (Setup, Playlists, Sync, Library/Tracks, Logs, Settings). React would also work; Svelte is chosen for size and simplicity, not capability. Styling with plain CSS variables from `design/style.md` (dark slate and oxblood, serif headings from fonts that ship with both OSes, so nothing to bundle); dark only in v1. No router library: a sidebar.
 
 ### 10. Releases: GitHub Actions matrix, public Releases page
 The code is public at `one-t/wax-drop` (MIT). On a `v*` tag, a workflow builds on `windows-latest`, an Apple Silicon macOS runner and an Intel macOS runner: run pytest, freeze the engine, smoke-test it (`doctor --json`), `tauri build`, sign the update artifacts with the Tauri updater key (a GitHub Actions secret; free, separate from OS code signing), and publish a GitHub release with the installers, the update bundles, `latest.json` and the "How to open" guide.
@@ -71,7 +71,7 @@ The code is public at `one-t/wax-drop` (MIT). On a `v*` tag, a workflow builds o
 One Markdown source (`app/docs/how-to-open.md`, macOS 15+ and Windows 11 sections with screenshots) is linked from the release notes, attached to each release as a PDF, and bundled into the first-run screen, so it is written once.
 
 ### 12. Naming
-The app is **Wax Drop** (window title, tray, installers `Wax Drop_<version>_<arch>.dmg|.exe`, bundle identifier `com.one-t.waxdrop`). The engine, CLI command and settings folder stay `auto-dj`, so existing scripts, the CLI and the migration path are unaffected. "Crate Feed" was rejected because cratefeed.com is a live crate-digging app; Tubecrate, Digger, Siphon and Backspin are also taken in this niche.
+The app is **Wax Drop**, branded with the wax-seal icon (`design/icon/`) and the style in `design/style.md`; a separate monochrome glyph is used for the tray because the seal does not read below 32 px. The name appears in the window title, tray, installers `Wax Drop_<version>_<arch>.dmg|.exe`, bundle identifier `com.one-t.waxdrop`). The engine, CLI command and settings folder stay `auto-dj`, so existing scripts, the CLI and the migration path are unaffected. "Crate Feed" was rejected because cratefeed.com is a live crate-digging app; Tubecrate, Digger, Siphon and Backspin are also taken in this niche.
 
 ## Risks / Trade-offs
 
@@ -90,6 +90,3 @@ The app is **Wax Drop** (window title, tray, installers `Wax Drop_<version>_<arc
 2. Engine changes land first and ship to CLI users; on the next CLI run on the Mac, settings migrate to `~/Library/Application Support/auto-dj`. The existing launchd plist logs to `~/.config/auto-dj/sync.log`: reinstall it with `auto-dj schedule install` or let the app replace it.
 3. App releases follow. Rollback: uninstall the app; the engine and CLI keep working with the migrated folder (or set `AUTO_DJ_HOME=~/.config/auto-dj` after moving files back).
 
-## Open Questions
-
-- The icon: source artwork still to be made; it plugs into `tauri icon` (task 4.1) and does not change the specs or tasks.
