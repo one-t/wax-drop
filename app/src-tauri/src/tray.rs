@@ -147,17 +147,23 @@ fn glyph_name(light: bool) -> &'static str {
   }
 }
 
-/// Shows the running job (or none) in the tray menu and tooltip.
+/// Shows the running job (or none) in the tray menu and tooltip. Runs on the main thread without
+/// waiting, so it is safe from commands and job threads alike (updates keep their order).
 pub fn set_job(app: &AppHandle, job: Option<&str>) {
-  let (text, enabled) = sync_item(job);
-  if let Some(items) = app.try_state::<TrayItems>() {
-    let _ = items.sync.set_text(text);
-    let _ = items.sync.set_enabled(enabled);
-  }
-  if let Some(tray) = app.tray_by_id(TRAY_ID) {
-    let _ = tray.set_tooltip(Some(tooltip(job)));
-  }
-  smoke_log(&format!("tray menu: {text} (enabled: {enabled})"));
+  let job = job.map(str::to_owned);
+  let handle = app.clone();
+  let _ = app.run_on_main_thread(move || {
+    let job = job.as_deref();
+    let (text, enabled) = sync_item(job);
+    if let Some(items) = handle.try_state::<TrayItems>() {
+      let _ = items.sync.set_text(text);
+      let _ = items.sync.set_enabled(enabled);
+    }
+    if let Some(tray) = handle.tray_by_id(TRAY_ID) {
+      let _ = tray.set_tooltip(Some(tooltip(job)));
+    }
+    smoke_log(&format!("tray menu: {text} (enabled: {enabled})"));
+  });
 }
 
 pub fn show_main(app: &AppHandle) {
@@ -211,7 +217,7 @@ pub fn may_exit(app: &AppHandle) -> bool {
 }
 
 /// Debug builds with WAX_DROP_SMOKE set print tray changes for CI to check.
-fn smoke_log(line: &str) {
+pub(crate) fn smoke_log(line: &str) {
   if cfg!(debug_assertions) && std::env::var_os("WAX_DROP_SMOKE").is_some() {
     println!("WAX_DROP_TRAY: {line}");
   }

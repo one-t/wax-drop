@@ -79,6 +79,7 @@ impl From<JobEvent> for JobPayload {
 /// Starts an engine job (e.g. `["sync", "--events"]`), streams it to the web view as `job`
 /// events and shows it in the tray. Fails if another job is running.
 pub(crate) fn start_job(app: &AppHandle, args: Vec<String>) -> Result<(), String> {
+  tray::smoke_log(&format!("job requested: {args:?}"));
   let Some(command) = args.first().filter(|c| JOB_COMMANDS.contains(&c.as_str())).cloned() else {
     return Err(format!("not an engine job: {args:?}"));
   };
@@ -181,13 +182,19 @@ fn smoke_report(app: AppHandle, text: String) {
 }
 
 #[cfg(debug_assertions)]
+#[tauri::command]
+fn smoke_note(line: String) {
+  tray::smoke_log(&line);
+}
+
+#[cfg(debug_assertions)]
 fn start_smoke(app: &AppHandle) {
   if std::env::var_os("WAX_DROP_SMOKE").is_none() {
     return;
   }
   let app = app.clone();
   std::thread::spawn(move || {
-    for _ in 0..120 {
+    for tick in 0..120 {
       std::thread::sleep(std::time::Duration::from_secs(1));
       if SMOKE_REPORTED.load(Ordering::SeqCst) {
         // The tray checks in smoke_report take at most ~30 s more.
@@ -195,12 +202,18 @@ fn start_smoke(app: &AppHandle) {
         break;
       }
       if let Some(window) = app.get_webview_window("main") {
+        if tick % 15 == 14 {
+          let _ = window.eval(
+            "window.__TAURI_INTERNALS__.invoke('smoke_note', { line: 'page: ' + document.body.innerText.slice(0, 300) })",
+          );
+        }
         let _ = window.eval(
           "if (document.querySelector('[data-job-finished]')) \\
              window.__TAURI_INTERNALS__.invoke('smoke_report', { text: document.body.innerText }); \\
            else if (document.querySelector('[data-doctor]') && !window.__smokeJob) { \\
              window.__smokeJob = true; \\
-             window.__TAURI_INTERNALS__.invoke('job_start', { args: ['sync', '--events', '--dry-run'] }); \\
+             window.__TAURI_INTERNALS__.invoke('job_start', { args: ['sync', '--events', '--dry-run'] }) \\
+               .catch((e) => window.__TAURI_INTERNALS__.invoke('smoke_note', { line: 'job_start failed: ' + e })); \\
            }",
         );
       }
@@ -236,7 +249,7 @@ pub fn run() {
       Ok(())
     });
   #[cfg(debug_assertions)]
-  let builder = builder.invoke_handler(tauri::generate_handler![engine_doctor, job_start, job_cancel, smoke_report]);
+  let builder = builder.invoke_handler(tauri::generate_handler![engine_doctor, job_start, job_cancel, smoke_report, smoke_note]);
   #[cfg(not(debug_assertions))]
   let builder = builder.invoke_handler(tauri::generate_handler![engine_doctor, job_start, job_cancel]);
   builder
