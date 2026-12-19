@@ -3879,11 +3879,13 @@ name = "wax-drop"
 version = "0.1.0"
 dependencies = [
  "serde",
+ "serde_json",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
  "tauri-plugin-single-instance",
  "wax-drop-jobs",
+ "wax-drop-settings",
  "winreg",
 ]
 
@@ -3892,6 +3894,14 @@ name = "wax-drop-jobs"
 version = "0.1.0"
 dependencies = [
  "libc",
+]
+
+[[package]]
+name = "wax-drop-settings"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

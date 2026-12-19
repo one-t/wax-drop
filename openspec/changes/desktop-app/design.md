@@ -40,7 +40,8 @@ Every UI action maps to one engine command (see the `engine-interface` spec): qu
 The UI never edits `config.toml` or `state.db` directly; it calls `playlist add|edit|remove` and `config set`. One writer, one validator, and the CLI and app cannot drift. TOML is written with `tomli-w` to a temp file and atomically replaced (comments in hand-edited configs are lost; acceptable, noted in the README).
 
 ### 5. App-only settings stay in the app
-The sync hour, daily-sync on/off and launch-at-login are app concerns: stored by the app (Tauri `store` plugin) in the same settings folder as `app.json`. Workers and delay are engine settings (`config.toml`) so CLI runs honour them too.
+The sync hour, daily-sync on/off and launch-at-login are app concerns: stored by the app in the same settings folder as `app.json`. Workers and delay are engine settings (`config.toml`) so CLI runs honour them too.
+- Learned while building: `app.json` is read and written by a small Tauri-free crate (`app/src-tauri/settings`, serde_json, temp file + rename) instead of the Tauri `store` plugin, so the "survives a restart" check runs as a plain `cargo test` on any machine, and every change is on disk at once (the store plugin saves on its own schedule). A missing or unreadable file gives the defaults: daily sync on at 3:00 (as `auto-dj schedule install`), launch at login on.
 
 ### 6. Scheduler inside the app
 A Rust timer checks once a minute: if daily sync is on, the hour has passed today, and `last_scheduled_run` is before today's slot, start a sync. This one rule covers both the normal case and "missed while asleep/off", without OS scheduler entries. The engine's lock (exit 3) is the final guard against overlap with a CLI run.

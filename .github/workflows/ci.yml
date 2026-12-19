@@ -68,6 +68,9 @@ jobs:
       - name: Job runner tests (task 4.2, fake engine)
         working-directory: app/src-tauri
         run: cargo test -p wax-drop-jobs
+      - name: App settings tests (task 4.4, values survive a restart)
+        working-directory: app/src-tauri
+        run: cargo test -p wax-drop-settings
       - name: App unit tests (tray labels and glyph tint, task 4.3)
         working-directory: app/src-tauri
         run: cargo test -p wax-drop --lib
@@ -97,6 +100,13 @@ jobs:
           grep -q 'WAX_DROP_TRAY: window after close: hidden, app running' tauri-dev.log
           grep -q 'WAX_DROP_TRAY: second instance: exited with Some(0)' tauri-dev.log
           grep -q 'WAX_DROP_TRAY: first instance told: true, window shown again: true' tauri-dev.log
+          # Settings (task 4.4): a fresh settings folder loads the defaults; the values saved
+          # here are in app.json afterwards (the macOS .app step below loads them on restart).
+          grep 'WAX_DROP_SETTINGS' tauri-dev.log
+          grep -qF 'WAX_DROP_SETTINGS: loaded {"daily_sync":true,"sync_hour":3,"launch_at_login":true,"last_scheduled_run":null}' tauri-dev.log
+          grep -qF 'WAX_DROP_SETTINGS: saved {"daily_sync":false,"sync_hour":21,"launch_at_login":false,"last_scheduled_run":1766000000}' tauri-dev.log
+          cat "$AUTO_DJ_HOME/app.json"
+          grep -q '"sync_hour": 21' "$AUTO_DJ_HOME/app.json"
       - name: Bundled .app carries the engine and shows doctor --json
         if: runner.os == 'macOS'
         working-directory: app
@@ -116,6 +126,8 @@ jobs:
           grep -q 'WAX_DROP_TRAY: window after close: hidden, app running' smoke.txt
           grep -q 'WAX_DROP_TRAY: second instance: exited with Some(0)' smoke.txt
           grep -q 'WAX_DROP_TRAY: first instance told: true, window shown again: true' smoke.txt
+          # Restart with the settings folder the tauri dev run above wrote: its values come back.
+          grep -qF 'WAX_DROP_SETTINGS: loaded {"daily_sync":false,"sync_hour":21,"launch_at_login":false,"last_scheduled_run":1766000000}' smoke.txt
 
   spec:
     name: openspec validate
