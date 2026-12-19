@@ -58,6 +58,45 @@ jobs:
           name: auto-dj-engine-${{ matrix.name }}
           path: dist/auto-dj/
           retention-days: 14
+      # Desktop app (task 4.1): the frozen engine above is bundled as the app's `engine/` resource.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/src-tauri
+      - run: npm ci
+        working-directory: app
+      - run: npm run check
+        working-directory: app
+      - name: tauri dev shows doctor --json in the window
+        working-directory: app
+        timeout-minutes: 30
+        env:
+          WAX_DROP_SMOKE: "1"
+          AUTO_DJ_HOME: ${{ runner.temp }}/auto-dj-home
+        run: |
+          npx tauri dev 2>&1 | tee tauri-dev.log
+          sed -n '/WAX_DROP_SMOKE_BEGIN/,/WAX_DROP_SMOKE_END/p' tauri-dev.log > smoke.txt
+          cat smoke.txt
+          grep -q 'Engine check' smoke.txt
+          grep -q auto-dj-home smoke.txt  # path separators differ on Windows
+          grep -q '"yt-dlp"' smoke.txt
+      - name: Bundled .app carries the engine and shows doctor --json
+        if: runner.os == 'macOS'
+        working-directory: app
+        timeout-minutes: 30
+        env:
+          WAX_DROP_SMOKE: "1"
+          AUTO_DJ_HOME: ${{ runner.temp }}/auto-dj-home
+        run: |
+          npx tauri build --debug --bundles app
+          app="src-tauri/target/debug/bundle/macos/Wax Drop.app"
+          ls -la "$app/Contents/MacOS" "$app/Contents/Resources/engine"
+          test -x "$app/Contents/Resources/engine/auto-dj"
+          "$app/Contents/MacOS/"* | tee smoke.txt
+          grep -q 'Engine check' smoke.txt
+          grep -q auto-dj-home smoke.txt  # path separators differ on Windows
 
   spec:
     name: openspec validate
