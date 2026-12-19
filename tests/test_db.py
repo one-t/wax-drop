@@ -1,3 +1,4 @@
+import os
 import tempfile
 from pathlib import Path
 
@@ -109,3 +110,15 @@ def test_counts_include_orphaned(db):
     db.upsert_video("v1", "pl1", "A")
     db.sync_membership("pl1", set())
     assert db.get_counts()[0]["orphaned"] == 1
+
+
+@pytest.mark.skipif(not os.path.isdir("/proc/self/fd"), reason="needs /proc")
+def test_connections_are_closed(tmp_path):
+    """An open handle on state.db stops Windows moving or deleting it."""
+    db = StateDB(tmp_path / "state.db")
+    db.upsert_video("aaaaaaaaaaa", "u", "A")
+    db.get_pending("u")
+    db.mark_downloaded("aaaaaaaaaaa", "u")
+    open_files = [os.readlink(f"/proc/self/fd/{fd}") for fd in os.listdir("/proc/self/fd")
+                  if os.path.exists(f"/proc/self/fd/{fd}")]
+    assert not [f for f in open_files if f.startswith(str(tmp_path))]

@@ -9,9 +9,15 @@ class JobRunning(Exception):
     """Another sync/prune/fix-art job holds the lock."""
 
 
+# Windows byte-range locks are mandatory: lock a byte far past the pid text, so the file stays
+# readable (for diagnostics) while locked. Locking beyond the end of a file is allowed.
+_WIN_LOCK_OFFSET = 1 << 20
+
+
 def _try_lock(fd: int) -> bool:
     if sys.platform == "win32":
         import msvcrt
+        os.lseek(fd, _WIN_LOCK_OFFSET, os.SEEK_SET)
         try:
             msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
             return True
@@ -28,7 +34,7 @@ def _try_lock(fd: int) -> bool:
 def _unlock(fd: int):
     if sys.platform == "win32":
         import msvcrt
-        os.lseek(fd, 0, os.SEEK_SET)
+        os.lseek(fd, _WIN_LOCK_OFFSET, os.SEEK_SET)
         msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
     else:
         import fcntl

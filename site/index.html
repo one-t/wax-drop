@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wax Drop: YouTube playlists, straight into your DJ crate</title>
+<meta name="description" content="Wax Drop keeps your YouTube playlists synced as tagged 320 kbps MP3s in a folder DJay Pro watches. Free and open source for macOS and Windows.">
+<meta property="og:title" content="Wax Drop">
+<meta property="og:description" content="Your YouTube playlists, straight into your DJ crate. Free for macOS and Windows.">
+<meta property="og:image" content="https://one-t.github.io/wax-drop/social.png">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#1d2125">
+<link rel="icon" type="image/png" href="icon-64.png">
+<link rel="apple-touch-icon" href="icon-256.png">
+<style>
+  :root {
+    --bg:#1d2125; --deep:#15181b; --card:#23282d; --line:#323940; --fg:#e8e4df; --muted:#959ba3;
+    --accent:#8e1b24; --on-accent:#f7e9e6; --accent-soft:rgba(176,46,58,.2); --accent-ink:#f08d95;
+    --good:#7cc69b; --serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:17px/1.6 -apple-system,"Segoe UI",Inter,system-ui,sans-serif; -webkit-font-smoothing:antialiased; }
+  a { color:var(--accent-ink); }
+  .wrap { max-width:1120px; margin:0 auto; padding:0 28px; }
+  h1,h2,h3 { font-family:var(--serif); font-weight:600; letter-spacing:-.01em; line-height:1.15; }
+
+  nav { position:sticky; top:0; z-index:10; background:rgba(29,33,37,.82); backdrop-filter:blur(12px); border-bottom:1px solid rgba(50,57,64,.6); }
+  nav .wrap { display:flex; align-items:center; gap:28px; height:62px; }
+  .brand { display:flex; align-items:center; gap:10px; font-family:var(--serif); font-size:21px; font-weight:600; color:var(--fg); text-decoration:none; }
+  .brand img { width:32px; height:32px; }
+  nav .links { margin-left:auto; display:flex; gap:24px; font-size:15px; }
+  nav .links a { color:var(--muted); text-decoration:none; }
+  nav .links a:hover { color:var(--fg); }
+
+  .hero { position:relative; overflow:hidden; padding:72px 0 56px; }
+  .hero:before { content:""; position:absolute; inset:-20% -10% auto -10%; height:900px;
+    background:radial-gradient(720px 480px at 22% 30%, rgba(142,27,36,.40), transparent 70%),
+               repeating-radial-gradient(circle at 22% 30%, rgba(255,255,255,.022) 0 1px, transparent 1px 7px); pointer-events:none; }
+  .hero .wrap { position:relative; display:grid; grid-template-columns:.9fr 1.1fr; gap:56px; align-items:center; }
+  .seal { width:112px; height:112px; filter:drop-shadow(0 18px 36px rgba(0,0,0,.5)); animation:drop .9s cubic-bezier(.2,1.4,.4,1) both; }
+  @keyframes drop { from { transform:translateY(-40px) rotate(-12deg); opacity:0; } }
+  .hero h1 { font-size:clamp(40px,4.6vw,58px); margin:18px 0 16px; }
+  .lede { font-size:20px; color:#cfcac4; max-width:36ch; margin:0 0 30px; }
+  .cta { display:flex; flex-wrap:wrap; gap:12px; align-items:center; }
+  .btn { display:inline-flex; align-items:center; gap:10px; padding:13px 22px; border-radius:10px; font-weight:600; font-size:16px; text-decoration:none; transition:transform .12s, background .12s; }
+  .btn:hover { transform:translateY(-1px); }
+  .btn.primary { background:var(--accent); color:var(--on-accent); box-shadow:inset 0 1px 0 rgba(255,255,255,.14), 0 8px 24px rgba(142,27,36,.35); }
+  .btn.primary:hover { background:#a0222c; }
+  .btn.ghost { border:1px solid var(--line); color:var(--fg); background:rgba(35,40,45,.6); }
+  .note { font-size:14px; color:var(--muted); margin-top:14px; }
+  .badge { display:inline-block; font-size:13px; padding:4px 12px; border-radius:999px; background:var(--accent-soft); color:var(--accent-ink); }
+  .shot { width:100%; border-radius:14px; border:1px solid var(--line); box-shadow:0 40px 80px rgba(0,0,0,.5), 0 0 0 1px rgba(0,0,0,.4); transform:perspective(1600px) rotateY(-8deg) rotateX(2deg); }
+  .caption { font-size:13px; color:var(--muted); text-align:center; margin-top:14px; }
+
+  section { padding:84px 0; }
+  section.alt { background:var(--deep); border-block:1px solid #1f2428; }
+  .kicker { font-size:13px; text-transform:uppercase; letter-spacing:.14em; color:var(--accent-ink); margin:0 0 10px; }
+  h2 { font-size:clamp(30px,4vw,42px); margin:0 0 14px; }
+  .sub { color:var(--muted); max-width:60ch; margin:0 0 44px; }
+
+  .steps { display:grid; grid-template-columns:repeat(3,1fr); gap:20px; counter-reset:s; }
+  .step { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:26px; position:relative; }
+  .step:before { counter-increment:s; content:counter(s); font-family:var(--serif); font-size:44px; color:var(--accent-ink); opacity:.85; display:block; line-height:1; margin-bottom:14px; }
+  .step h3 { margin:0 0 8px; font-size:22px; }
+  .step p { margin:0; color:#c3beb8; font-size:16px; }
+
+  .features { display:grid; grid-template-columns:repeat(3,1fr); gap:28px 36px; }
+  .feature h3 { font-size:20px; margin:0 0 6px; display:flex; gap:10px; align-items:center; }
+  .feature h3 span { width:30px; height:30px; border-radius:8px; background:var(--accent-soft); color:var(--accent-ink); display:inline-grid; place-items:center; font-family:-apple-system,"Segoe UI",sans-serif; font-size:16px; }
+  .feature p { margin:0; color:var(--muted); font-size:16px; }
+
+  .dl { display:grid; grid-template-columns:1fr 1fr; gap:20px; }
+  .os { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:28px; }
+  .os h3 { margin:0 0 6px; font-size:24px; }
+  .os p { color:var(--muted); margin:0 0 20px; font-size:16px; }
+  .os ol { color:#c3beb8; font-size:15px; padding-left:20px; margin:18px 0 0; }
+  .os li { margin:4px 0; }
+
+  .faq details { border-bottom:1px solid var(--line); padding:18px 0; }
+  .faq summary { cursor:pointer; font-weight:600; font-size:18px; list-style:none; display:flex; justify-content:space-between; }
+  .faq summary:after { content:"+"; color:var(--accent-ink); font-size:22px; line-height:1; }
+  .faq details[open] summary:after { content:"–"; }
+  .faq p { color:#c3beb8; margin:12px 0 0; max-width:75ch; }
+
+  footer { padding:40px 0 60px; color:var(--muted); font-size:14px; }
+  footer .wrap { display:flex; flex-wrap:wrap; gap:18px; align-items:center; }
+  footer .right { margin-left:auto; display:flex; gap:20px; }
+  footer a { color:var(--muted); }
+
+  @media (max-width:860px) {
+    .hero .wrap, .dl { grid-template-columns:1fr; }
+    .steps, .features { grid-template-columns:1fr; }
+    .shot { transform:none; }
+    nav .links a:not(.gh) { display:none; }
+    .hero { padding-top:56px; }
+  }
+  @media (prefers-reduced-motion:reduce) { .seal { animation:none; } html { scroll-behavior:auto; } }
+</style>
+</head>
+<body>
+<nav><div class="wrap">
+  <a class="brand" href="#"><img src="icon-64.png" alt="">Wax Drop</a>
+  <div class="links">
+    <a href="#how">How it works</a><a href="#features">Features</a><a href="#download">Download</a><a href="#faq">FAQ</a>
+    <a class="gh" href="https://github.com/one-t/wax-drop">GitHub</a>
+  </div>
+</div></nav>
+
+<header class="hero"><div class="wrap">
+  <div>
+    <img class="seal" src="icon-256.png" alt="Wax Drop icon: a red wax seal pressed like a record">
+    <h1>Your YouTube playlists, straight into your DJ crate.</h1>
+    <p class="lede">Wax Drop quietly turns the playlists you already keep on YouTube into tagged MP3s in a folder DJay Pro watches. Add a song on your phone; it's in your library by tonight.</p>
+    <div class="cta">
+      <a class="btn primary" href="#download">Download for free</a>
+      <a class="btn ghost" href="https://github.com/one-t/wax-drop">View source</a>
+    </div>
+    <p class="note"><span class="badge">In development</span>&nbsp; The desktop app is being built in the open. The command-line engine works today.</p>
+  </div>
+  <div>
+    <img class="shot" src="app.png" alt="The Wax Drop window syncing a house music playlist, showing tracks downloading, converting, added and failed">
+    <p class="caption">Design preview of the desktop app.</p>
+  </div>
+</div></header>
+
+<section id="how"><div class="wrap">
+  <p class="kicker">How it works</p>
+  <h2>Three steps, then forget about it.</h2>
+  <p class="sub">No accounts, no subscriptions, nothing to run by hand. Wax Drop sits in your menu bar or system tray and does the rest.</p>
+  <div class="steps">
+    <div class="step"><h3>Paste a playlist link</h3><p>Any public or unlisted YouTube playlist. Share links from the phone app work too.</p></div>
+    <div class="step"><h3>Point DJay Pro at the folder</h3><p>Wax Drop walks you through it once. Each playlist gets its own folder and album name.</p></div>
+    <div class="step"><h3>Let it sync</h3><p>Every day, new videos become 320 kbps MP3s with artist, title, cover art and BPM already filled in.</p></div>
+  </div>
+</div></section>
+
+<section id="features" class="alt"><div class="wrap">
+  <p class="kicker">Features</p>
+  <h2>Built for the decks, not the browser.</h2>
+  <p class="sub">Everything a DJ needs from a playlist sync, and nothing that gets in the way.</p>
+  <div class="features">
+    <div class="feature"><h3><span>♫</span>Clean tags</h3><p>"Artist – Title" split from the video name, album set to the playlist, cover art embedded, BPM detected.</p></div>
+    <div class="feature"><h3><span>↻</span>Daily sync</h3><p>Runs on a schedule in the background. Only new videos are downloaded; nothing is fetched twice.</p></div>
+    <div class="feature"><h3><span>⌕</span>Track list</h3><p>Search everything you've synced, see what failed and why, and re-download a single track in one click.</p></div>
+    <div class="feature"><h3><span>✂</span>Prune</h3><p>Removed a video from the playlist? Wax Drop finds the leftover MP3s and lets you pick which to delete.</p></div>
+    <div class="feature"><h3><span>⇩</span>Keeps itself working</h3><p>YouTube changes often. Wax Drop updates its own download tools and itself, so it keeps working without you doing anything.</p></div>
+    <div class="feature"><h3><span>⚿</span>Yours, locally</h3><p>No cloud, no account, no tracking. Your files stay in your Music folder and never move.</p></div>
+  </div>
+</div></section>
+
+<section id="download"><div class="wrap">
+  <p class="kicker">Download</p>
+  <h2>Free for macOS and Windows.</h2>
+  <p class="sub">Builds are published on GitHub Releases. They aren't signed with a paid developer certificate, so your computer will ask once whether you trust it. Here's what to click.</p>
+  <div class="dl">
+    <div class="os">
+      <h3>macOS</h3><p>Apple Silicon and Intel Macs. Tested on macOS 15.</p>
+      <a class="btn primary" href="https://github.com/one-t/wax-drop/releases/latest">Get the .dmg</a>
+      <ol>
+        <li>Open the .dmg and drag Wax Drop to Applications.</li>
+        <li>Open it. When macOS says it can't check it, click <b>Done</b>.</li>
+        <li>Open <b>System Settings → Privacy &amp; Security</b>, scroll down and click <b>Open Anyway</b>.</li>
+      </ol>
+    </div>
+    <div class="os">
+      <h3>Windows</h3><p>64-bit Windows. Tested on Windows 11.</p>
+      <a class="btn primary" href="https://github.com/one-t/wax-drop/releases/latest">Get the installer</a>
+      <ol>
+        <li>Run the downloaded installer.</li>
+        <li>If a blue "Windows protected your PC" box appears, click <b>More info</b>.</li>
+        <li>Click <b>Run anyway</b>.</li>
+      </ol>
+    </div>
+  </div>
+  <p class="note">No release yet? The app is still being built; watch the repo on GitHub to hear when the first one ships.</p>
+</div></section>
+
+<section id="faq" class="alt"><div class="wrap faq">
+  <p class="kicker">Questions</p>
+  <h2>FAQ</h2>
+  <details><summary>Does it work with Rekordbox, Serato or Traktor?</summary><p>Wax Drop is made and tested for DJay Pro. The files are ordinary tagged MP3s in ordinary folders, so any software that can watch a folder will see them, but only DJay Pro is supported.</p></details>
+  <details><summary>Why does my computer warn me when I open it?</summary><p>Apple and Microsoft charge yearly fees for signing certificates. Wax Drop is a free hobby project, so it isn't signed. The source is public, and every release is built by GitHub from that source.</p></details>
+  <details><summary>Which playlists work?</summary><p>Public and unlisted YouTube playlists. Private playlists can't be read, and Wax Drop will tell you so when you add one.</p></details>
+  <details><summary>Is downloading from YouTube allowed?</summary><p>That depends on where you live and what you download. Wax Drop is a tool for your own playlists; use it for music you have the right to play.</p></details>
+  <details><summary>I already use the auto-dj command-line tool.</summary><p>Wax Drop uses the same engine. Your settings, history and music folder carry over, and nothing is downloaded twice.</p></details>
+</div></section>
+
+<footer><div class="wrap">
+  <a class="brand" href="#"><img src="icon-64.png" alt="">Wax Drop</a>
+  <span>MIT licensed. Not affiliated with YouTube or Algoriddim.</span>
+  <div class="right"><a href="https://github.com/one-t/wax-drop">Source</a><a href="https://github.com/one-t/wax-drop/issues">Report a problem</a><a href="https://github.com/one-t/wax-drop/releases">Releases</a></div>
+</div></footer>
+</body>
+</html>
