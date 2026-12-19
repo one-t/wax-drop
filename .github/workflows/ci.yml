@@ -21,6 +21,44 @@ jobs:
       - run: uv run --extra dev pytest -q
       - run: uvx ruff check --select F,E9 auto_dj tests
 
+  engine:
+    name: frozen engine (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macos-arm64, os: macos-latest }
+          - { name: macos-x64, os: macos-15-intel }
+          - { name: windows-x64, os: windows-latest }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - run: uv run --extra dev pytest -q
+      - run: uv run --extra build pyinstaller packaging/auto-dj.spec --noconfirm
+      - name: Run the frozen engine
+        env:
+          AUTO_DJ_HOME: ${{ runner.temp }}/auto-dj-home
+        run: |
+          exe=dist/auto-dj/auto-dj
+          if [ "$RUNNER_OS" = Windows ]; then exe=dist/auto-dj/auto-dj.exe; else file "$exe"; fi
+          "$exe" --version
+          # doctor exits 2 when yt-dlp/ffmpeg are not installed on the runner; the JSON must still be complete.
+          set +e; "$exe" doctor --json > doctor.json; code=$?; set -e
+          cat doctor.json
+          [ "$code" -eq 0 ] || [ "$code" -eq 2 ]
+          uv run python -c "import json; d = json.load(open('doctor.json')); assert set(d['tools']) == {'yt-dlp', 'ffmpeg', 'ffprobe', 'deno'}, d; assert d['paths']['home'], d; print('doctor --json ok, tools ok =', d['ok'])"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: auto-dj-engine-${{ matrix.name }}
+          path: dist/auto-dj/
+          retention-days: 14
+
   spec:
     name: openspec validate
     runs-on: ubuntu-latest
