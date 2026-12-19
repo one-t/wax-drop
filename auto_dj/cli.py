@@ -405,7 +405,7 @@ def _run_sync(config: Config, playlists: list[PlaylistEntry], limit, delay, work
         for video in videos:
             db.upsert_video(video["id"], playlist.url, video["title"], video.get("channel"))
 
-        pending = db.get_pending(playlist.url)
+        pending = [row for row in db.get_pending(playlist.url) if row["video_id"] in video_info]
         out.say(f"  Pending: {len(pending)}")
 
         if limit is not None:

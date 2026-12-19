@@ -267,3 +267,14 @@ def test_all_downloads_failing_is_reported(env):
     output = run("sync").output
     assert "Library is up to date" not in output
     assert "2 download(s) failed" in output
+
+
+def test_max_tracks_limits_pending_left_from_earlier_sync(env):
+    env.playlist = _videos("aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc", "ddddddddddd")
+    run("sync", "--limit", "0")  # all four recorded as pending, none downloaded
+    assert env.downloaded == []
+    env.config.playlists[0].max_tracks = 1
+    result = run("sync")
+    assert result.exit_code == 0, result.output
+    assert env.downloaded == ["ddddddddddd"]  # only the newest one
+    assert len(env.db.get_pending(URL)) == 3
