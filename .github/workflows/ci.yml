@@ -71,6 +71,27 @@ jobs:
       - name: App settings tests (task 4.4, values survive a restart)
         working-directory: app/src-tauri
         run: cargo test -p wax-drop-settings
+      - name: Tool downloader tests (task 5.1, local file server, checksum mismatch)
+        working-directory: app/src-tauri
+        run: cargo test -p wax-drop-tools
+      - name: Real tool downloads from the manifest run on this OS (task 5.1)
+        working-directory: app/src-tauri
+        env:
+          AUTO_DJ_HOME: ${{ runner.temp }}/auto-dj-home-tools
+          AUTO_DJ_TOOLS_DIR: ${{ runner.temp }}/managed-tools
+        run: |
+          cargo run -q -p wax-drop-tools --bin fetch-tools -- "$AUTO_DJ_TOOLS_DIR" | grep -v bytes
+          ls -la "$AUTO_DJ_TOOLS_DIR"
+          "$AUTO_DJ_TOOLS_DIR/yt-dlp" --version
+          "$AUTO_DJ_TOOLS_DIR/ffmpeg" -version | sed -n 1p
+          "$AUTO_DJ_TOOLS_DIR/ffprobe" -version | sed -n 1p
+          "$AUTO_DJ_TOOLS_DIR/deno" --version
+          # The frozen engine finds all four in AUTO_DJ_TOOLS_DIR.
+          exe=../../dist/auto-dj/auto-dj
+          if [ "$RUNNER_OS" = Windows ]; then exe=../../dist/auto-dj/auto-dj.exe; fi
+          "$exe" doctor --json > doctor-tools.json
+          cat doctor-tools.json
+          uv run python -c "import json; d = json.load(open('doctor-tools.json')); assert d['ok'], d; print('doctor --json: all tools found')"
       - name: App unit tests (tray labels and glyph tint, task 4.3)
         working-directory: app/src-tauri
         run: cargo test -p wax-drop --lib
