@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wax Drop: style mockups</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "Segoe UI", Inter, system-ui, sans-serif; background: #e9e9ec; color: #222; }
+  header { padding: 20px 28px 8px; }
+  header h1 { margin: 0 0 4px; font-size: 20px; }
+  header p { margin: 0; color: #666; font-size: 13px; }
+  .switch { display: flex; gap: 8px; padding: 12px 28px; flex-wrap: wrap; }
+  .unused { border: 1px solid #bbb; background: #fff; border-radius: 999px; padding: 7px 14px; font: inherit; font-size: 13px; cursor: pointer; }
+  .unused.on { background: #222; color: #fff; border-color: #222; }
+  .stage { padding: 8px 28px 40px; display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 24px; align-items: start; }
+  @media (max-width: 1000px) { .stage { grid-template-columns: 1fr; } }
+
+  /* ---------- the app window ---------- */
+  .win { border-radius: 12px; overflow: hidden; box-shadow: 0 20px 50px rgba(0,0,0,.25); background: var(--bg); color: var(--fg); font-family: var(--font); }
+  .titlebar { height: 38px; display: flex; align-items: center; gap: 8px; padding: 0 14px; background: var(--chrome); border-bottom: 1px solid var(--line); }
+  .dot { width: 12px; height: 12px; border-radius: 50%; }
+  .titlebar .name { margin-left: 10px; font-size: 13px; color: var(--muted); }
+  .body { display: grid; grid-template-columns: 200px 1fr; min-height: 560px; }
+  nav { background: var(--side); border-right: 1px solid var(--line); padding: 14px 10px; display: flex; flex-direction: column; gap: 2px; }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px 16px; }
+  .brand img { width: 34px; height: 34px; border-radius: 8px; object-fit: cover; }
+  .brand b { font-family: var(--display); font-size: 17px; letter-spacing: var(--brand-track); }
+  nav a { display: flex; justify-content: space-between; padding: 8px 10px; border-radius: var(--r); font-size: 14px; color: var(--fg); text-decoration: none; }
+  nav a.on { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
+  nav a .badge { background: var(--bad); color: #fff; border-radius: 999px; font-size: 11px; padding: 1px 7px; }
+  nav .spacer { flex: 1; }
+  nav .tools { font-size: 11px; color: var(--muted); padding: 8px 10px; line-height: 1.6; }
+
+  main { padding: 22px 26px; }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+  .top h2 { margin: 0; font-family: var(--display); font-size: 24px; font-weight: var(--display-weight); }
+  .top .sub { color: var(--muted); font-size: 13px; margin-top: 3px; }
+  .btn { border: 0; border-radius: var(--r); padding: 9px 16px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+  .btn.primary { background: var(--accent); color: var(--on-accent); box-shadow: var(--btn-shadow); }
+  .btn.ghost { background: transparent; color: var(--fg); border: 1px solid var(--line); }
+
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 18px; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: var(--r2); padding: 12px 14px; }
+  .stat .n { font-size: 24px; font-weight: 700; font-family: var(--display); }
+  .stat .l { font-size: 12px; color: var(--muted); }
+  .stat.good .n { color: var(--good); } .stat.bad .n { color: var(--bad); }
+
+  .progress { background: var(--card); border: 1px solid var(--line); border-radius: var(--r2); padding: 14px; margin-bottom: 14px; }
+  .progress .row1 { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 8px; }
+  .bar { height: 8px; background: var(--track); border-radius: 99px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 62%; background: var(--accent); border-radius: 99px; }
+
+  .list { background: var(--card); border: 1px solid var(--line); border-radius: var(--r2); overflow: hidden; }
+  .item { display: grid; grid-template-columns: 40px 1fr auto; gap: 12px; align-items: center; padding: 10px 14px; border-top: 1px solid var(--line); font-size: 14px; }
+  .item:first-child { border-top: 0; }
+  .art { width: 40px; height: 40px; border-radius: var(--art-r); background: var(--art); position: relative; }
+  .art::after { content: ""; position: absolute; inset: 15px; border-radius: 50%; background: var(--bg); }
+  .item .t { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item .a { color: var(--muted); font-size: 12px; }
+  .pill { font-size: 12px; padding: 3px 9px; border-radius: 99px; white-space: nowrap; }
+  .pill.done { background: var(--good-soft); color: var(--good); }
+  .pill.run { background: var(--accent-soft); color: var(--accent-ink); }
+  .pill.fail { background: var(--bad-soft); color: var(--bad); }
+  .pill.wait { background: var(--track); color: var(--muted); }
+  .err { grid-column: 2 / 4; font-size: 12px; color: var(--bad); margin-top: -6px; }
+
+  /* ---------- side panel: icon + tray ---------- */
+  .side h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: #666; margin: 0 0 10px; }
+  .iconbig { width: 100%; border-radius: 22%; box-shadow: 0 10px 30px rgba(0,0,0,.25); display: block; margin-bottom: 18px; }
+  .tray { background: rgba(30,30,32,.92); color: #eee; border-radius: 10px; padding: 6px; font-size: 13px; box-shadow: 0 10px 30px rgba(0,0,0,.3); }
+  .tray div { padding: 6px 10px; border-radius: 6px; }
+  .tray .hdr { color: #aaa; font-size: 12px; }
+  .tray hr { border: 0; border-top: 1px solid #444; margin: 4px 0; }
+  .notes { font-size: 13px; color: #444; line-height: 1.5; margin-top: 18px; }
+
+  /* ---------- themes ---------- */
+  .t-seal {
+    --bg:#1d2125; --chrome:#171a1d; --side:#181b1f; --card:#23282d; --line:#323940; --fg:#e8e4df; --muted:#959ba3;
+    --accent:#8e1b24; --on-accent:#f7e9e6; --accent-soft:rgba(176,46,58,.2); --accent-ink:#f08d95; --track:#2d3339;
+    --good:#7cc69b; --good-soft:rgba(124,198,155,.13); --bad:#f08d95; --bad-soft:rgba(240,141,149,.12);
+    --art: radial-gradient(circle at 35% 30%, #b0333d, #5c0f16); --art-r:50%;
+    --r:8px; --r2:12px; --font:-apple-system, "Segoe UI", Inter, sans-serif; --display:"Iowan Old Style", "Palatino Linotype", Georgia, serif; --display-weight:600; --brand-track:.01em;
+    --btn-shadow: inset 0 1px 0 rgba(255,255,255,.15), 0 3px 10px rgba(0,0,0,.4);
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Wax Drop: chosen style (Wax Seal)</h1>
+  <p>Reference mockup of the Sync screen. Colours and type are the tokens in <code>design/style.md</code>.</p>
+</header>
+
+<div class="stage">
+  <div class="win t-seal" id="win">
+    <div class="titlebar"><span class="dot" style="background:#ff5f57"></span><span class="dot" style="background:#febc2e"></span><span class="dot" style="background:#28c840"></span><span class="name">Wax Drop</span></div>
+    <div class="body">
+      <nav>
+        <div class="brand"><img id="brandimg" src="icon/wax-drop-icon-1024.png" alt=""><b>Wax Drop</b></div>
+        <a href="#">Playlists <span>4</span></a>
+        <a href="#" class="on">Sync</a>
+        <a href="#">Library <span class="badge">12</span></a>
+        <a href="#">Logs</a>
+        <a href="#">Settings</a>
+        <div class="spacer"></div>
+        <div class="tools">yt-dlp 2026.12.14 · up to date<br>Next sync: tomorrow 3:00 AM</div>
+      </nav>
+      <main>
+        <div class="top">
+          <div><h2>Syncing</h2><div class="sub">House Music · 2 of 4 playlists</div></div>
+          <div style="display:flex;gap:8px"><button class="btn ghost">Cancel</button><button class="btn primary">Sync now</button></div>
+        </div>
+        <div class="stats">
+          <div class="stat"><div class="n">7,612</div><div class="l">Tracks in library</div></div>
+          <div class="stat good"><div class="n">+18</div><div class="l">Added this run</div></div>
+          <div class="stat"><div class="n">11</div><div class="l">Remaining</div></div>
+          <div class="stat bad"><div class="n">2</div><div class="l">Failed</div></div>
+        </div>
+        <div class="progress">
+          <div class="row1"><span>Downloading 3 at a time</span><span>18 of 29</span></div>
+          <div class="bar"><i></i></div>
+        </div>
+        <div class="list">
+          <div class="item"><div class="art"></div><div><div class="t">Moodymann – Shades of Jae</div><div class="a">House Music</div></div><span class="pill run">Downloading 64%</span></div>
+          <div class="item"><div class="art"></div><div><div class="t">Kerri Chandler – Rain</div><div class="a">House Music</div></div><span class="pill run">Converting</span></div>
+          <div class="item"><div class="art"></div><div><div class="t">Larry Heard – Can You Feel It</div><div class="a">House Music</div></div><span class="pill done">Added</span></div>
+          <div class="item"><div class="art"></div><div><div class="t">DJ Koze – Pick Up</div><div class="a">House Music</div></div><span class="pill fail">Failed</span><div class="err">HTTP 403 after 3 tries. It will retry next sync.</div></div>
+          <div class="item"><div class="art"></div><div><div class="t">Floating Points – Nuits Sonores</div><div class="a">House Music</div></div><span class="pill wait">Waiting</span></div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <div class="side">
+    <h3>Icon</h3>
+    <img class="iconbig" style="border-radius:0;box-shadow:none" id="bigicon" src="icon/wax-drop-icon-1024.png" alt="">
+    <h3>Menu bar / tray</h3>
+    <div class="tray">
+      <div class="hdr">Wax Drop · syncing 18 of 29</div>
+      <hr>
+      <div>Open Wax Drop</div>
+      <div>Sync now</div>
+      <hr>
+      <div>Quit</div>
+    </div>
+    <div class="notes">Dark slate with oxblood accents; serif display headings, system sans for everything else.</div>
+  </div>
+</div>
+
+
+</body>
+</html>

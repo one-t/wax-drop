@@ -1,0 +1,76 @@
+# Tasks
+
+## 1. Engine: paths, locking, cleanup
+
+- [ ] 1.1 Add a settings-folder resolver (macOS/Windows/other, `AUTO_DJ_HOME` override) and use it for config, state and logs; verify with tests that patch `sys.platform` and the env var
+- [ ] 1.2 Migrate `~/.config/auto-dj` into the new folder on first command (move config/state/logs, write `MOVED.txt`, never touch MP3s); verify with a test on a temp home that `status` counts match before and after
+- [ ] 1.3 Exclusive job lock for `sync`/`prune`/`fix-art`/`redownload` with stale-lock takeover and exit code 3; verify with tests for held, stale and released locks
+- [ ] 1.4 Tool lookup via `AUTO_DJ_TOOLS_DIR` then `PATH`, passing `--ffmpeg-location` and `--js-runtimes deno:<path>` to yt-dlp when present; verify with tests on the built yt-dlp command line
+- [ ] 1.5 Delete a video's temporary files on failure and stale temporaries at sync start; verify with a test where the fake yt-dlp leaves `<id>.webm.part`
+- [ ] 1.6 Dry run writes nothing (no mkdir, rename, retag or DB write); verify with a test that compares the temp dir and DB before and after
+- [ ] 1.7 Ad-hoc URL sync uses the configured label when the URL is configured and never relabels; verify with a regression test
+- [ ] 1.8 Update README (settings location, migration, lock, reinstall-schedule note); verify the documented commands run
+
+## 2. Engine: machine-readable interface
+
+- [ ] 2.1 `--events` JSON-lines emitter for `sync` (all event types in the spec), human output moved to stderr; verify with a test that parses every stdout line and checks the event order for success, failure and enumeration error
+- [ ] 2.2 `--events` for `fix-art` and `prune`; verify with tests
+- [ ] 2.3 `last_error` column with in-place schema upgrade, set on failure and cleared on success; verify with a test on a database created by the current schema
+- [ ] 2.4 `status --json`, `tracks --json [--playlist]` (artist from the stored title/channel split), `config show --json`; verify output shape with tests
+- [ ] 2.5 `playlist add|edit|remove`, `config set`, `playlist probe --json` with validation and atomic TOML writes (`tomli-w`); verify with tests for duplicates, invalid values and untouched entries
+- [ ] 2.6 `redownload VIDEO_ID` (file replaced only after success) and `prune --ids` / `prune --list --json`; verify with tests including a failed re-download keeping the old file
+- [ ] 2.7 Cancellation: SIGTERM and stdin `cancel`, child processes stopped, unfinished tracks left pending, partial files removed, final event `cancelled: true`; verify with a test that cancels a sync whose fake yt-dlp sleeps
+- [ ] 2.8 `doctor --json` and the stable exit codes 0–4; verify with tests
+- [ ] 2.9 Document the engine interface (commands, events, exit codes) in `docs/engine-interface.md`; verify each example against a real run
+
+## 3. Engine packaging
+
+- [ ] 3.1 PyInstaller one-folder spec for the engine; verify `dist/auto-dj/auto-dj --version` and `doctor --json` run on this machine
+- [ ] 3.2 CI job (macOS arm64, macOS x64, Windows) that runs pytest and builds the frozen engine; verify the artifacts run `doctor --json` on each runner
+
+## 4. Desktop app shell
+
+- [ ] 4.1 Scaffold Tauri 2 (product name Wax Drop, identifier `com.one-t.waxdrop`, icons generated with `tauri icon design/icon/wax-drop-icon-1024.png`, CSS tokens from `design/style.md`) + Svelte 5 + Vite + TypeScript in `app/`, with the frozen engine as a bundled resource; verify `tauri dev` opens a window that shows `doctor --json` output
+- [ ] 4.2 Rust job runner: spawn engine commands, stream stdout lines to the UI as events, cancel (stdin `cancel`, SIGTERM, process-tree kill after 10 s), one job at a time; verify with a Rust test using a fake engine script
+- [ ] 4.3 Tray/menu-bar icon (`design/icon/tray-*.png`, template image on macOS, tinted to the taskbar theme on Windows) with Open / Sync now / Quit and a syncing state; closing the window hides it; single instance; verify by hand on macOS and Windows
+- [ ] 4.4 App settings store (`app.json`: sync hour, daily on/off, launch at login, last scheduled run) in the engine's settings folder; verify values survive restart
+
+## 5. Managed tools
+
+- [ ] 5.1 Tool manifest (URLs + SHA-256 per platform/arch for yt-dlp, Deno, ffmpeg/ffprobe) and a downloader with progress, checksum verification and keep-previous-on-failure; verify with tests against a local file server, including a checksum mismatch
+- [ ] 5.2 Daily `yt-dlp -U` before a sync, logged on failure; tool versions shown in Settings; verify by hand with an old pinned yt-dlp
+
+## 6. Screens
+
+- [ ] 6.1 First-run setup: unsigned-app help, music folder picker, DJay Pro steps, first playlist, launch-at-login, CLI-schedule detection and replacement, existing-library migration path; verify both the new-user and existing-library flows by hand
+- [ ] 6.2 Playlists: add (probe, suggested label), edit label/max tracks, remove (files kept); verify invalid-URL and duplicate errors show
+- [ ] 6.3 Sync: start, live per-track rows, remaining count, cancel, summary; verify against a real playlist and a cancel mid-run
+- [ ] 6.4 Library: per-playlist counts, failed list with last error, retry all/selected; verify retry of a selection only affects it
+- [ ] 6.5 Track list: search, status, date, reveal in Finder/Explorer, re-download; verify search filtering with a component test
+- [ ] 6.6 Logs: sync and error logs, live during a sync, errors-only filter; verify by hand during a sync
+- [ ] 6.7 Prune: orphan list with selection and one confirmation with the count; verify only the selected files are deleted
+- [ ] 6.8 Fix cover art with progress and result; verify on files with art removed
+- [ ] 6.9 Settings: music folder (move-or-leave prompt, DJay reminder), workers, delay, daily sync on/off and hour, launch at login, tool versions; verify each value reaches `config.toml` or `app.json`
+
+## 7. Background behaviour
+
+- [ ] 7.1 Scheduler: minute tick, run once per day after the chosen hour, catch-up after sleep/startup, skip while a job runs; verify with a Rust test using an injected clock
+- [ ] 7.2 Autostart (hidden in tray) and completion notifications on both platforms (click opens the failed list); verify by hand after a reboot and a scheduled run
+
+## 8. Releases and distribution
+
+- [ ] 8.1 Tauri updater key pair (private key and password as GitHub Actions secrets, a copy in the owner's password manager; public key in the app config); verify a locally signed bundle verifies with the public key
+- [ ] 8.2 Tag-triggered workflow: pytest, freeze engine, build on the three runners, sign update bundles, publish a release with installers, `latest.json` and the guide; verify a `v0.2.0-rc1` tag produces all of them
+- [ ] 8.3 In-app update check at startup and daily, deferred while a job runs, relaunch after install; verify by updating rc1 to rc2 on both platforms with playlists and state kept
+- [ ] 8.4 "How to open" guide (macOS 15+ and Windows 11, with screenshots) linked from release notes, attached as PDF and bundled into first-run; verify a non-technical tester installs from the Releases page unassisted
+
+## 9. Integration checks
+
+- [ ] 9.1 Fresh Windows 11 VM and a fresh Mac: install, first-run setup, sync a real playlist, check MP3 tags and art, DJay Pro sees the folder
+- [ ] 9.2 The existing Mac library: install the app, confirm migration keeps all counts, the CLI schedule is replaced, and a scheduled sync runs overnight
+- [ ] 9.3 Run `auto-dj` CLI and the app against the same library: a CLI sync during an app sync exits 3 and nothing is corrupted
+
+## Workflow follow-up
+
+- Archive `fix-sync-bugs-windows-support` and `retry-transient-download-errors` before archiving this change.
+- Later change: code signing and notarization (Apple Developer account; Windows signing certificate or Azure Trusted Signing).
