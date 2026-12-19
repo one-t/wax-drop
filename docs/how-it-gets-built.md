@@ -1,6 +1,6 @@
 # How Wax Drop gets built
 
-Wax Drop is built by a scheduled agent that works through the plan without waiting for approval,
+Wax Drop is built by scheduled agents that work through the plan without waiting for approval,
 one pull request at a time. This is its runbook; humans are welcome to follow it too.
 
 ## Where the work is
@@ -12,6 +12,26 @@ one pull request at a time. This is its runbook; humans are welcome to follow it
   - `needs-mat`: blocked on the owner (a decision, a real Mac/Windows test, an account setting).
     Not worked on; checked each run in case the owner answered in a comment.
   - `agent`: opened or worked by the agent.
+
+## Lanes (two agents in parallel)
+
+Two scheduled agents build at the same time, each in its own clone and on its own items:
+
+| Lane | Clone | Works on | Branch prefixes |
+|---|---|---|---|
+| **platform** | `~/auto_dj` | all `bug` issues, task groups 5 and 8, CI/release workflows | `bug-`, `group-5-`, `group-8-` |
+| **app** | `~/wax-drop-app` (git worktree, detached HEAD) | task groups 6 and 7 (screens, scheduler, notifications) | `group-6-`, `group-7-` |
+
+- "Open PR" and "next item" below mean **your lane's** PR and items; the other lane's PRs are
+  not yours to touch. Task group 9 is hand testing: nobody's lane, it becomes `needs-mat` issues.
+- A task in your lane that needs something from the other lane first (for example the Settings
+  screen showing tool versions before 5.2 exists): build your part against what is on `main`,
+  note the gap in the PR, and move on. Don't build the other lane's task.
+- **Before merging, bring the branch up to date**: `git fetch && git merge origin/main` (a merge,
+  not a rebase: force-pushes are blocked for the agents). On conflicts keep both sides' work (in
+  `tasks.md` keep every tick), re-run the tests, push, and wait for CI again.
+- The app lane's clone is a worktree, so `main` can't be checked out there: start each item with
+  `git fetch && git switch --detach origin/main`, then branch.
 
 ## One unit of work per run
 
