@@ -1,9 +1,12 @@
 use std::path::PathBuf;
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
 use wax_drop_jobs::{JobEvent, JobRunner, Stream};
+
+mod tray;
 
 /// The frozen engine (PyInstaller one-folder build) ships as the `engine/` resource
 /// (design.md, decision 2). In `tauri dev` the resource folder is next to the debug binary.
@@ -73,20 +76,36 @@ impl From<JobEvent> for JobPayload {
   }
 }
 
-/// Starts an engine job (e.g. `["sync", "--events"]`) and streams it to the web view as `job`
-/// events. Fails if another job is running.
-#[tauri::command]
-fn job_start(app: AppHandle, runner: State<'_, JobRunner>, args: Vec<String>) -> Result<(), String> {
-  if !args.first().is_some_and(|c| JOB_COMMANDS.contains(&c.as_str())) {
+/// Starts an engine job (e.g. `["sync", "--events"]`), streams it to the web view as `job`
+/// events and shows it in the tray. Fails if another job is running.
+pub(crate) fn start_job(app: &AppHandle, args: Vec<String>) -> Result<(), String> {
+  tray::smoke_log(&format!("job requested: {args:?}"));
+  let Some(command) = args.first().filter(|c| JOB_COMMANDS.contains(&c.as_str())).cloned() else {
     return Err(format!("not an engine job: {args:?}"));
+  };
+  let runner = app.state::<JobRunner>();
+  if runner.is_running() {
+    return Err("another job is running".into());
   }
-  let engine = engine_path(&app)?;
+  let engine = engine_path(app)?;
+  tray::set_job(app, Some(&command));
   let emitter = app.clone();
-  runner
-    .start(&engine, &args, move |event| {
-      let _ = emitter.emit("job", JobPayload::from(event));
-    })
-    .map_err(|e| e.to_string())
+  let started = runner.start(&engine, &args, move |event| {
+    let finished = matches!(event, JobEvent::Finished { .. });
+    let _ = emitter.emit("job", JobPayload::from(event));
+    if finished {
+      tray::set_job(&emitter, None);
+    }
+  });
+  started.map_err(|e| {
+    tray::set_job(app, None);
+    e.to_string()
+  })
+}
+
+#[tauri::command]
+fn job_start(app: AppHandle, args: Vec<String>) -> Result<(), String> {
+  start_job(&app, args)
 }
 
 /// Asks the running job to stop (killed after 10 s if it does not). False when none is running.
@@ -95,14 +114,77 @@ fn job_cancel(runner: State<'_, JobRunner>) -> bool {
   runner.cancel()
 }
 
+/// Set when a second copy of the app was started and handed over to this one.
+static SECOND_INSTANCE_SEEN: AtomicBool = AtomicBool::new(false);
+
+#[cfg(debug_assertions)]
+static SMOKE_REPORTED: AtomicBool = AtomicBool::new(false);
+
 /// Debug builds only: with WAX_DROP_SMOKE=1 the app starts a dry-run sync once the engine check
-/// is on screen, prints the rendered page text when that job has finished, then quits. CI uses
-/// this to check `tauri dev` end to end.
+/// is on screen and prints the rendered page text when that job has finished. It then closes the
+/// window (which must only hide it), starts a second copy of itself (which must hand over and
+/// exit), prints what happened and quits. CI uses this to check `tauri dev` end to end.
 #[cfg(debug_assertions)]
 #[tauri::command]
 fn smoke_report(app: AppHandle, text: String) {
+  if SMOKE_REPORTED.swap(true, Ordering::SeqCst) {
+    return;
+  }
   println!("WAX_DROP_SMOKE_BEGIN\n{text}\nWAX_DROP_SMOKE_END");
-  app.exit(0);
+  std::thread::spawn(move || {
+    use std::time::Duration;
+    let visible = |app: &AppHandle| app.get_webview_window("main").map(|w| w.is_visible().unwrap_or(false));
+
+    if let Some(window) = app.get_webview_window("main") {
+      let _ = window.close();
+    }
+    std::thread::sleep(Duration::from_secs(1));
+    println!(
+      "WAX_DROP_TRAY: window after close: {}",
+      match visible(&app) {
+        Some(false) => "hidden, app running",
+        Some(true) => "still visible",
+        None => "destroyed",
+      }
+    );
+
+    let outcome = match std::env::current_exe().and_then(|exe| Command::new(exe).env_remove("WAX_DROP_SMOKE").spawn()) {
+      Err(e) => format!("could not start: {e}"),
+      Ok(mut child) => {
+        let mut outcome = None;
+        for _ in 0..200 {
+          if let Ok(Some(status)) = child.try_wait() {
+            outcome = Some(format!("exited with {:?}", status.code()));
+            break;
+          }
+          std::thread::sleep(Duration::from_millis(100));
+        }
+        outcome.unwrap_or_else(|| {
+          let _ = child.kill();
+          "kept running (killed after 20 s)".into()
+        })
+      }
+    };
+    println!("WAX_DROP_TRAY: second instance: {outcome}");
+    for _ in 0..50 {
+      if SECOND_INSTANCE_SEEN.load(Ordering::SeqCst) && visible(&app) == Some(true) {
+        break;
+      }
+      std::thread::sleep(Duration::from_millis(100));
+    }
+    println!(
+      "WAX_DROP_TRAY: first instance told: {}, window shown again: {}",
+      SECOND_INSTANCE_SEEN.load(Ordering::SeqCst),
+      visible(&app) == Some(true)
+    );
+    app.exit(0);
+  });
+}
+
+#[cfg(debug_assertions)]
+#[tauri::command]
+fn smoke_note(line: String) {
+  tray::smoke_log(&line);
 }
 
 #[cfg(debug_assertions)]
@@ -112,37 +194,75 @@ fn start_smoke(app: &AppHandle) {
   }
   let app = app.clone();
   std::thread::spawn(move || {
-    for _ in 0..120 {
+    for tick in 0..120 {
       std::thread::sleep(std::time::Duration::from_secs(1));
+      if SMOKE_REPORTED.load(Ordering::SeqCst) {
+        // The tray checks in smoke_report take at most ~30 s more.
+        std::thread::sleep(std::time::Duration::from_secs(60));
+        break;
+      }
       if let Some(window) = app.get_webview_window("main") {
+        if tick % 15 == 14 {
+          let _ = window.eval(
+            "window.__TAURI_INTERNALS__.invoke('smoke_note', { line: 'page: ' + document.body.innerText.slice(0, 300) })",
+          );
+        }
         let _ = window.eval(
           "if (document.querySelector('[data-job-finished]')) \
              window.__TAURI_INTERNALS__.invoke('smoke_report', { text: document.body.innerText }); \
            else if (document.querySelector('[data-doctor]') && !window.__smokeJob) { \
              window.__smokeJob = true; \
-             window.__TAURI_INTERNALS__.invoke('job_start', { args: ['sync', '--events', '--dry-run'] }); \
+             window.__TAURI_INTERNALS__.invoke('job_start', { args: ['sync', '--events', '--dry-run'] }) \
+               .catch((e) => window.__TAURI_INTERNALS__.invoke('smoke_note', { line: 'job_start failed: ' + e })); \
            }",
         );
       }
     }
-    eprintln!("WAX_DROP_SMOKE: the engine check or the job never finished on screen");
+    eprintln!("WAX_DROP_SMOKE: the engine check, the job or the tray checks never finished");
     std::process::exit(1);
   });
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-  let builder = tauri::Builder::default().manage(JobRunner::default());
-  #[cfg(debug_assertions)]
-  let builder = builder
+  // single-instance must be the first plugin: a second copy hands over to this one and exits.
+  let builder = tauri::Builder::default()
+    .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+      SECOND_INSTANCE_SEEN.store(true, Ordering::SeqCst);
+      tray::show_main(app);
+    }))
+    .plugin(tauri_plugin_dialog::init())
+    .manage(JobRunner::default())
+    .on_window_event(|window, event| {
+      // Closing the window only hides it; the app keeps running in the tray.
+      if let WindowEvent::CloseRequested { api, .. } = event
+        && window.label() == "main"
+      {
+        api.prevent_close();
+        let _ = window.hide();
+      }
+    })
     .setup(|app| {
+      tray::create(app.handle())?;
+      #[cfg(debug_assertions)]
       start_smoke(app.handle());
       Ok(())
-    })
-    .invoke_handler(tauri::generate_handler![engine_doctor, job_start, job_cancel, smoke_report]);
+    });
+  #[cfg(debug_assertions)]
+  let builder = builder.invoke_handler(tauri::generate_handler![engine_doctor, job_start, job_cancel, smoke_report, smoke_note]);
   #[cfg(not(debug_assertions))]
   let builder = builder.invoke_handler(tauri::generate_handler![engine_doctor, job_start, job_cancel]);
   builder
-    .run(tauri::generate_context!())
-    .expect("error while running Wax Drop");
+    .build(tauri::generate_context!())
+    .expect("error while running Wax Drop")
+    .run(|app, event| match event {
+      // Quitting another way (e.g. Cmd+Q) during a job asks first, like the tray's Quit.
+      RunEvent::ExitRequested { api, .. } if !tray::may_exit(app) => {
+        api.prevent_exit();
+        tray::quit(app);
+      }
+      #[cfg(target_os = "macos")]
+      RunEvent::Reopen { .. } => tray::show_main(app),
+      _ => {}
+    });
 }

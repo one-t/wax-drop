@@ -68,6 +68,9 @@ jobs:
       - name: Job runner tests (task 4.2, fake engine)
         working-directory: app/src-tauri
         run: cargo test -p wax-drop-jobs
+      - name: App unit tests (tray labels and glyph tint, task 4.3)
+        working-directory: app/src-tauri
+        run: cargo test -p wax-drop --lib
       - run: npm ci
         working-directory: app
       - run: npm run check
@@ -86,6 +89,14 @@ jobs:
           grep -q auto-dj-home smoke.txt  # path separators differ on Windows
           grep -q '"yt-dlp"' smoke.txt
           grep -q 'Job finished: exit code' smoke.txt  # dry-run sync streamed through the job runner
+          # Tray (task 4.3): icon, syncing state, close hides the window, single instance.
+          grep 'WAX_DROP_TRAY' tauri-dev.log
+          grep -q 'WAX_DROP_TRAY: tray icon: present' tauri-dev.log
+          grep -q 'WAX_DROP_TRAY: tray menu: Syncing.* (enabled: false)' tauri-dev.log
+          grep -q 'WAX_DROP_TRAY: tray menu: Sync now (enabled: true)' tauri-dev.log
+          grep -q 'WAX_DROP_TRAY: window after close: hidden, app running' tauri-dev.log
+          grep -q 'WAX_DROP_TRAY: second instance: exited with Some(0)' tauri-dev.log
+          grep -q 'WAX_DROP_TRAY: first instance told: true, window shown again: true' tauri-dev.log
       - name: Bundled .app carries the engine and shows doctor --json
         if: runner.os == 'macOS'
         working-directory: app
@@ -102,6 +113,9 @@ jobs:
           grep -q 'Engine check' smoke.txt
           grep -q auto-dj-home smoke.txt  # path separators differ on Windows
           grep -q 'Job finished: exit code' smoke.txt
+          grep -q 'WAX_DROP_TRAY: window after close: hidden, app running' smoke.txt
+          grep -q 'WAX_DROP_TRAY: second instance: exited with Some(0)' smoke.txt
+          grep -q 'WAX_DROP_TRAY: first instance told: true, window shown again: true' smoke.txt
 
   spec:
     name: openspec validate
