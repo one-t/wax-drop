@@ -130,8 +130,11 @@ def _check_deps():
         click.echo(f"Error: Required tool(s) not found in {searched_locations()}: {tools}", err=True)
         if sys.platform == "win32":
             hint = "winget install yt-dlp.yt-dlp Gyan.FFmpeg"
-        else:
+        elif sys.platform == "darwin":
             hint = "brew install yt-dlp ffmpeg"
+        else:
+            hint = ("yt-dlp from https://github.com/yt-dlp/yt-dlp#installation, "
+                    "ffmpeg from your package manager (e.g. sudo apt install ffmpeg)")
         click.echo(f"Install with: {hint}", err=True)
         sys.exit(EXIT_TOOLS)
 
