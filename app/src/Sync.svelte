@@ -1,5 +1,6 @@
 <script lang="ts">
   import { cancelJob, job, startSync } from './job.svelte'
+  import { pruneResult, resultText } from './prune'
   import { redownloadResult, remaining } from './sync'
 
   // Sync screen (task 6.3): start a sync, follow each track live, cancel, see the summary.
@@ -21,6 +22,8 @@
   let rows = $derived([...job.tracks].reverse().sort((a, b) => Number(b.status === 'downloading') - Number(a.status === 'downloading')))
   // A re-download started from the Track list (task 6.5) also shows its result here.
   const redownload = $derived(redownloadResult(job))
+  // So does a prune started from the Prune screen (task 6.7).
+  const prune = $derived(pruneResult(job))
 </script>
 
 <main>
@@ -34,6 +37,8 @@
             <b>Stopping…</b> <span class="muted">Downloads that are running are being stopped.</span>
           {:else if job.command === 'redownload'}
             <b>Downloading one track again…</b> <span class="muted">The old file stays until the new one is complete.</span>
+          {:else if job.command === 'prune'}
+            <b>Deleting the files you picked on the Prune screen…</b>
           {:else if job.playlist}
             <b>Syncing {job.playlist}</b>
             {#if job.playlists > 1}<span class="muted">· playlist {job.playlistsStarted} of {job.playlists}</span>{/if}
@@ -55,6 +60,8 @@
             {:else}
               <p class="bad" data-sync-summary>Re-download failed, the old file was kept. {redownload.message ?? ''}</p>
             {/if}
+          {:else if prune}
+            <p class={{ bad: !!prune.error || prune.failed.length > 0 }} data-sync-summary><b>Prune:</b> {resultText(prune)}</p>
           {:else if job.summary}
             <p data-sync-summary>
               <b>{job.summary.cancelled ? 'Sync cancelled' : 'Sync finished'}:</b>
