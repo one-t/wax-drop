@@ -223,6 +223,8 @@ jobs:
           grep -q 'logs: after sync: .*Sync started.*Playlist: TF2 Smoke' tauri-dev.log
           # Prune screen (task 6.7): the new playlist has nothing to clean up.
           grep -q 'prune: list: .*Nothing to clean up' tauri-dev.log
+          # Fix cover art (task 6.8): the card is on the Library screen (run in the existing library).
+          grep -q 'fix-art: card: Cover art .*Fix cover art' tauri-dev.log
           grep -q 'Sync started' "$AUTO_DJ_HOME/sync.log"
           exe=../dist/auto-dj/auto-dj
           if [ "$RUNNER_OS" = Windows ]; then exe=../dist/auto-dj/auto-dj.exe; fi
@@ -272,6 +274,12 @@ jobs:
           # Two more MP3s whose videos are not in the playlist, for the Prune screen (task 6.7).
           echo mp3 > "$RUNNER_TEMP/existing-music/Existing TF2/yyyyyyyyyyy_Removed Y.mp3"
           echo mp3 > "$RUNNER_TEMP/existing-music/Existing TF2/zzzzzzzzzzz_Removed Z.mp3"
+          # A real MP3 with no cover art, for a video that is in the playlist (Fix cover art, 6.8).
+          uv run python - "$RUNNER_TEMP/existing-music/Existing TF2/RlJy2Kt8Be0_No Art.mp3" <<'PY'
+          import pathlib, sys
+          # Four silent MPEG-1 Layer III frames (128kbps, 44.1kHz), no ID3 tag.
+          pathlib.Path(sys.argv[1]).write_bytes((b"\xff\xfb\x90\x64" + b"\x00" * 413) * 4)
+          PY
           # Logs written by the CLI, for the Logs screen (task 6.6).
           printf 'Old CLI sync line\n' > "$AUTO_DJ_HOME/sync.log"
           printf '[2026-12-19T10:00:00+00:00] ccccccccccc: Video unavailable\n' > "$AUTO_DJ_HOME/errors.log"
@@ -324,6 +332,19 @@ jobs:
           if grep 'prune: after:' tauri-dev-existing.log | grep -q 'Removed Y\|Removed Z'; then echo 'pruned files still listed'; exit 1; fi
           test ! -e "$RUNNER_TEMP/existing-music/Existing TF2/yyyyyyyyyyy_Removed Y.mp3"
           test ! -e "$RUNNER_TEMP/existing-music/Existing TF2/zzzzzzzzzzz_Removed Z.mp3"
+          # Fix cover art (task 6.8): the real MP3 without art gets the video's thumbnail; the
+          # fake "echo mp3" file fails and is listed; "Title aaaaaaaaaaa.mp3" has no video ID prefix
+          # and is not checked.
+          grep 'setup: fix-art:' tauri-dev-existing.log
+          grep -q 'fix-art: result: Added cover art to 1 file\. 1 file failed (listed in the error log)\. bbbbbbbbbbb_Title bbbbbbbbbbb.mp3: ' tauri-dev-existing.log
+          uv run python - "$RUNNER_TEMP/existing-music/Existing TF2/RlJy2Kt8Be0_No Art.mp3" <<'PY'
+          import sys
+          from mutagen.id3 import ID3
+          art = ID3(sys.argv[1]).getall("APIC")
+          assert art and art[0].mime.startswith("image/") and len(art[0].data) > 1000, art
+          print("cover art embedded:", art[0].mime, len(art[0].data), "bytes")
+          PY
+          grep -q 'cover art:' "$AUTO_DJ_HOME/errors.log"
           # Playlists screen (task 6.2): removing asks first, then the playlist is gone from the
           # config and its folder and MP3 stay on disk.
           grep -q 'playlists: remove asks: Stop syncing Existing TF2? Its folder and MP3s stay' tauri-dev-existing.log
