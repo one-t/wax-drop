@@ -1,5 +1,6 @@
 <script lang="ts">
   import Home from './Home.svelte'
+  import Playlists from './Playlists.svelte'
   import Setup from './Setup.svelte'
   import { getSettings, type AppSettings } from './engine'
 
@@ -7,6 +8,14 @@
   let settings = $state<AppSettings | null>(null)
   let justSetUp = $state(false)
   let error = $state('')
+
+  const screens = [
+    ['home', 'Home'],
+    ['playlists', 'Playlists'],
+  ] as const
+  let screen = $state<(typeof screens)[number][0]>('home')
+  // Bumped when the Playlists screen changes the config, so Home shows the new list.
+  let refresh = $state(0)
 
   getSettings()
     .then((s) => (settings = s))
@@ -32,12 +41,64 @@
     }}
   />
 {:else}
-  <Home {justSetUp} />
+  <!-- Sidebar navigation (design: no router). Screens stay mounted so a running job's output
+       survives switching screens; the hidden ones are just not shown. -->
+  <div class="shell">
+    <nav>
+      <div class="brand">Wax Drop</div>
+      {#each screens as [id, name]}
+        <button data-nav={id} class={{ current: screen === id }} onclick={() => (screen = id)}>{name}</button>
+      {/each}
+    </nav>
+    <div class="screen" hidden={screen !== 'home'}><Home {justSetUp} {refresh} /></div>
+    <div class="screen" hidden={screen !== 'playlists'}><Playlists onChange={() => refresh++} /></div>
+  </div>
 {/if}
 
 <style>
   main {
     padding: 24px 32px;
+  }
+  .shell {
+    display: flex;
+    min-height: 100vh;
+  }
+  nav {
+    width: 180px;
+    flex: none;
+    background: var(--side);
+    border-right: 1px solid var(--line);
+    padding: 16px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .brand {
+    font-family: var(--font-display);
+    font-size: 18px;
+    font-weight: 600;
+    padding: 4px 10px 14px;
+  }
+  nav button {
+    text-align: left;
+    background: none;
+    border: none;
+    border-radius: 8px;
+    color: var(--fg);
+    padding: 7px 10px;
+    font: inherit;
+    cursor: pointer;
+  }
+  nav button.current {
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+  }
+  .screen {
+    flex: 1;
+    min-width: 0;
+  }
+  .screen[hidden] {
+    display: none;
   }
   pre {
     color: var(--bad);

@@ -4,14 +4,18 @@
   import { engineJson, type ConfigShow, type PlaylistStatus } from './engine'
 
   // Right after first-run setup the main window offers to sync now (task 6.1).
-  let { justSetUp = false }: { justSetUp?: boolean } = $props()
+  let { justSetUp = false, refresh = 0 }: { justSetUp?: boolean; refresh?: number } = $props()
 
   let playlists = $state<PlaylistStatus[]>([])
   let syncError = $state('')
-  engineJson<ConfigShow>(['config', 'show', '--json'])
-    .then((c) => (c.exists ? engineJson<{ playlists: PlaylistStatus[] }>(['status', '--json']) : { playlists: [] }))
-    .then((s) => (playlists = s.playlists))
-    .catch(() => {})
+  // Reloaded whenever the Playlists screen changes the config (`refresh` goes up).
+  $effect(() => {
+    void refresh
+    engineJson<ConfigShow>(['config', 'show', '--json'])
+      .then((c) => (c.exists ? engineJson<{ playlists: PlaylistStatus[] }>(['status', '--json']) : { playlists: [] }))
+      .then((s) => (playlists = s.playlists))
+      .catch(() => {})
+  })
 
   function syncNow() {
     syncError = ''
