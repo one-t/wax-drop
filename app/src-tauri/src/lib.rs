@@ -64,6 +64,7 @@ fn run_engine<S: AsRef<std::ffi::OsStr>>(app: &AppHandle, args: &[S]) -> Result<
 const QUERY_COMMANDS: &[&[&str]] = &[
   &["status"],
   &["tracks"],
+  &["retry"],
   &["config", "show"],
   &["config", "set"],
   &["playlist", "probe"],

@@ -125,7 +125,7 @@ jobs:
         working-directory: app
       - run: npm run check
         working-directory: app
-      - name: Frontend unit tests (Sync screen events, task 6.3)
+      - name: Frontend unit tests (Sync screen events 6.3, Library retry 6.4)
         run: npm test
         working-directory: app
       - name: tauri dev shows doctor --json in the window
@@ -150,6 +150,9 @@ jobs:
           grep -q 'setup: step finish: .*Start Wax Drop when I log in' tauri-dev.log
           grep -q 'setup: main window (after-setup): .*Sync now' tauri-dev.log
           grep -qF 'WAX_DROP_SETTINGS: after setup {"daily_sync":true,"sync_hour":3,"launch_at_login":true,"last_scheduled_run":null,"setup_done":true}' tauri-dev.log
+          # Library screen (task 6.4): the new playlist's counts, nothing failed yet.
+          grep -q 'library: counts: .*Team Fortress 2' tauri-dev.log
+          grep -q 'library: failed: .*Nothing failed' tauri-dev.log
           # Playlists screen (task 6.2): invalid link and duplicate refused, then rename + limit.
           grep -q 'playlists: list: Team Fortress 2' tauri-dev.log
           grep -q 'playlists: invalid link refused: Not a YouTube playlist link' tauri-dev.log
@@ -196,21 +199,29 @@ jobs:
         run: |
           exe=../dist/auto-dj/auto-dj
           if [ "$RUNNER_OS" = Windows ]; then exe=../dist/auto-dj/auto-dj.exe; fi
-          # A library made by the CLI: one playlist, 2 downloaded and 1 failed track, and a daily
+          # A library made by the CLI: one playlist, 2 downloaded and 3 failed tracks, and a daily
           # schedule at 05:00 (launchd job on macOS, Task Scheduler task on Windows).
           "$exe" playlist add "https://www.youtube.com/playlist?list=PLBB231211A4F62143" --label "Existing TF2"
           "$exe" config set output_dir "$RUNNER_TEMP/existing-music"
-          uv run python -c "from auto_dj.db import StateDB; db = StateDB(); u = 'https://www.youtube.com/playlist?list=PLBB231211A4F62143'; [db.upsert_video(v, u, 'Title ' + v, 'Chan') for v in ('aaaaaaaaaaa', 'bbbbbbbbbbb', 'ccccccccccc')]; db.mark_downloaded('aaaaaaaaaaa', u); db.mark_downloaded('bbbbbbbbbbb', u); db.mark_failed('ccccccccccc', u, 'Video unavailable')"
+          uv run python -c "from auto_dj.db import StateDB; db = StateDB(); u = 'https://www.youtube.com/playlist?list=PLBB231211A4F62143'; [db.upsert_video(v, u, 'Title ' + v, 'Chan') for v in ('aaaaaaaaaaa', 'bbbbbbbbbbb', 'ccccccccccc', 'ddddddddddd', 'eeeeeeeeeee')]; db.mark_downloaded('aaaaaaaaaaa', u); db.mark_downloaded('bbbbbbbbbbb', u); [db.mark_failed(v, u, 'Video unavailable') for v in ('ccccccccccc', 'ddddddddddd', 'eeeeeeeeeee')]"
           uv run auto-dj schedule install --hour 5
           mkdir -p "$RUNNER_TEMP/existing-music/Existing TF2"
           echo mp3 > "$RUNNER_TEMP/existing-music/Existing TF2/Title aaaaaaaaaaa.mp3"
           "$exe" schedule status --json
           npx tauri dev 2>&1 | tee tauri-dev-existing.log
           grep 'WAX_DROP_TRAY: setup:' tauri-dev-existing.log
-          grep -q 'setup: step library: .*Existing TF2 2 0 1' tauri-dev-existing.log
+          grep -q 'setup: step library: .*Existing TF2 2 0 3' tauri-dev-existing.log
           if grep -q 'setup: step folder\|setup: step playlist' tauri-dev-existing.log; then echo 'folder/playlist steps were not skipped'; exit 1; fi
           grep -q 'setup: step finish: .*older auto-dj schedule syncs every day at 05:00' tauri-dev-existing.log
           grep -q 'setup: main window (after-setup): .*Existing TF2' tauri-dev-existing.log
+          # Library screen (task 6.4): counts and the failed list with its last error; two of the
+          # three failed tracks are ticked and retried, and only those two become pending.
+          grep -q 'library: counts: .*Existing TF2 5 2 0 3 0' tauri-dev-existing.log
+          grep -q 'library: failed: .*Title ccccccccccc Video unavailable' tauri-dev-existing.log
+          grep -q 'library: retried: 2 tracks will download on the next sync' tauri-dev-existing.log
+          grep -q 'library: still failed: .*Title eeeeeeeeeee' tauri-dev-existing.log
+          if grep 'library: still failed:' tauri-dev-existing.log | grep -q 'Title ccccccccccc\|Title ddddddddddd'; then echo 'retried tracks still listed as failed'; exit 1; fi
+          uv run python -c "from auto_dj.db import StateDB; s = {r['video_id']: r['status'] for r in StateDB().get_tracks()}; print(s); assert s == {'aaaaaaaaaaa': 'downloaded', 'bbbbbbbbbbb': 'downloaded', 'ccccccccccc': 'pending', 'ddddddddddd': 'pending', 'eeeeeeeeeee': 'failed'}, s"
           # Playlists screen (task 6.2): removing asks first, then the playlist is gone from the
           # config and its folder and MP3 stay on disk.
           grep -q 'playlists: remove asks: Stop syncing Existing TF2? Its folder and MP3s stay' tauri-dev-existing.log

@@ -96,6 +96,7 @@ auto-dj init                     # Create sample config
 auto-dj sync                     # Download new tracks
 auto-dj status                   # Per-playlist counts: total / done / pending / failed / orphaned
 auto-dj retry [--playlist NAME]  # Reset failed downloads to pending
+auto-dj retry --ids ID,ID        # ...only these videos (add --url URL for one playlist)
 auto-dj logs [-n 50] [-f]        # Show sync and error logs (-f to follow)
 auto-dj prune [--yes]            # Delete MP3s for videos removed from their playlist
 auto-dj fix-art                  # Embed missing cover art into existing MP3s
