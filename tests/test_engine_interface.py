@@ -324,6 +324,48 @@ def test_config_set_values(cfg, tmp_path):
     assert len(data["playlist"]) == 1
 
 
+def _music(cfg, tmp_path):
+    """Point the config at tmp/old with playlist A's folder (one MP3) and an unrelated folder."""
+    old = tmp_path / "old"
+    (old / "A").mkdir(parents=True)
+    (old / "A" / "aaaaaaaaaaa_x.mp3").write_bytes(b"mp3")
+    (old / "Other").mkdir()
+    assert run("config", "set", "output_dir", str(old)).exit_code == 0
+    return old, tmp_path / "new music"
+
+
+def test_config_set_output_dir_move(cfg, tmp_path):
+    old, new = _music(cfg, tmp_path)
+    result = run("config", "set", "output_dir", str(new), "--move")
+    assert result.exit_code == 0, result.output
+    assert "Moved 1 playlist folder" in result.output
+    assert (new / "A" / "aaaaaaaaaaa_x.mp3").read_bytes() == b"mp3"
+    assert not (old / "A").exists() and (old / "Other").is_dir()  # only playlist folders move
+    assert data_of(cfg)["output_dir"] == str(new)
+
+
+def test_config_set_output_dir_leave(cfg, tmp_path):
+    old, new = _music(cfg, tmp_path)
+    assert run("config", "set", "output_dir", str(new)).exit_code == 0
+    assert (old / "A" / "aaaaaaaaaaa_x.mp3").exists() and not (new / "A").exists()
+    assert data_of(cfg)["output_dir"] == str(new)
+
+
+def test_config_set_output_dir_move_refused(cfg, tmp_path):
+    old, new = _music(cfg, tmp_path)
+    before = cfg.read_bytes()
+    (new / "A").mkdir(parents=True)  # the new folder already has a folder of that name
+    result = run("config", "set", "output_dir", str(new), "--move")
+    assert result.exit_code == 1 and "already has a folder named A" in result.output
+    assert (old / "A" / "aaaaaaaaaaa_x.mp3").exists() and cfg.read_bytes() == before
+    assert run("config", "set", "workers", "4", "--move").exit_code == 1
+    from auto_dj.lock import job_lock
+    (new / "A").rmdir()
+    with job_lock(cli.LOCK_PATH):
+        assert run("config", "set", "output_dir", str(new), "--move").exit_code == 3
+    assert (old / "A" / "aaaaaaaaaaa_x.mp3").exists() and cfg.read_bytes() == before
+
+
 def test_first_playlist_creates_config(tmp_path):
     path = tmp_path / "new" / "config.toml"
     with patch.object(cli, "CONFIG_PATH", path), patch("auto_dj.config.CONFIG_PATH", path):

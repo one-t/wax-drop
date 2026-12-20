@@ -1020,10 +1020,55 @@ def _edit_config(change):
 @config.command("set")
 @click.argument("key")
 @click.argument("value")
-def config_set(key, value):
+@click.option("--move", is_flag=True,
+              help="output_dir only: move the playlists' folders from the old music folder")
+def config_set(key, value, move):
     """Change a setting: output_dir, download_delay_seconds or workers."""
-    new = _edit_config(lambda data: configedit.set_setting(data, key, value))
-    click.echo(f"{key} = {new}")
+    if not move:
+        new = _edit_config(lambda data: configedit.set_setting(data, key, value))
+        click.echo(f"{key} = {new}")
+        return
+    if key != "output_dir":
+        click.echo("Error: --move only works with output_dir.", err=True)
+        sys.exit(EXIT_USAGE)
+    # Under the job lock, so no sync writes into the folders while they move.
+    with _exclusive_job():
+        _move_music_folder(value)
+
+
+def _move_music_folder(value: str):
+    """Move each configured playlist's folder to the new music folder, then save output_dir."""
+    cfg = _load_config_or_exit(require_playlists=False)
+    try:
+        new_dir = Path(configedit.set_setting({}, "output_dir", value)).expanduser()
+    except configedit.ConfigError as e:
+        click.echo(f"Error: {e}", err=True)
+        sys.exit(EXIT_USAGE)
+    moves = []
+    if new_dir.resolve() != cfg.output_dir.resolve():
+        for p in cfg.playlists:
+            name = sanitize_label(p.label)
+            src, dst = cfg.output_dir / name, new_dir / name
+            if not src.is_dir():
+                continue
+            if dst.exists():
+                click.echo(f"Error: {new_dir} already has a folder named {name}; nothing was moved.", err=True)
+                sys.exit(EXIT_USAGE)
+            moves.append((src, dst))
+    new_dir.mkdir(parents=True, exist_ok=True)
+    done = []
+    try:
+        for src, dst in moves:
+            shutil.move(str(src), str(dst))
+            done.append((src, dst))
+    except OSError as e:
+        for src, dst in reversed(done):  # put back what already moved
+            shutil.move(str(dst), str(src))
+        click.echo(f"Error: could not move {src.name}: {e}; nothing was moved.", err=True)
+        sys.exit(EXIT_USAGE)
+    new = _edit_config(lambda data: configedit.set_setting(data, "output_dir", value))
+    click.echo(f"Moved {len(moves)} playlist folder(s) to {new_dir}")
+    click.echo(f"output_dir = {new}")
 
 
 @main.group()

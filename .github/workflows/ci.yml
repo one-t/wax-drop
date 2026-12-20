@@ -225,6 +225,11 @@ jobs:
           grep -q 'prune: list: .*Nothing to clean up' tauri-dev.log
           # Fix cover art (task 6.8): the card is on the Library screen (run in the existing library).
           grep -q 'fix-art: card: Cover art .*Fix cover art' tauri-dev.log
+          # Settings (task 6.9): the values setup saved, the app version and every tool's version.
+          grep 'setup: settings:' tauri-dev.log
+          grep -q 'settings: loaded: daily=true hour=3 login=true workers=3' tauri-dev.log
+          for t in yt-dlp ffmpeg ffprobe deno; do grep -q "settings: shown: About Wax Drop 0\.1\.0 .*$t: " tauri-dev.log; done
+          if grep 'settings: shown:' tauri-dev.log | grep -q 'not found'; then echo 'Settings shows a missing tool'; exit 1; fi
           grep -q 'Sync started' "$AUTO_DJ_HOME/sync.log"
           exe=../dist/auto-dj/auto-dj
           if [ "$RUNNER_OS" = Windows ]; then exe=../dist/auto-dj/auto-dj.exe; fi
@@ -285,6 +290,9 @@ jobs:
           printf '[2026-12-19T10:00:00+00:00] ccccccccccc: Video unavailable\n' > "$AUTO_DJ_HOME/errors.log"
           "$exe" schedule status --json
           npx tauri dev 2>&1 | tee tauri-dev-existing.log
+          # Settings (task 6.9) moves the music folder here during the walk (checked further down);
+          # the file checks below look for the MP3s in their new place.
+          moved="$RUNNER_TEMP/existing-music-moved"
           grep -q 'tools: ready in .*app-tools' tauri-dev-existing.log
           if grep -q 'tools: downloading' tauri-dev-existing.log; then echo 'tools downloaded again although all were there'; exit 1; fi
           grep 'WAX_DROP_TRAY: setup:' tauri-dev-existing.log
@@ -309,7 +317,7 @@ jobs:
           if grep 'tracks: search "TITLE CCC":' tauri-dev-existing.log | grep -q 'Title ddddddddddd'; then echo 'search did not filter'; exit 1; fi
           grep -q 'tracks: revealed: Opened \(Finder\|Explorer\) at Title bbbbbbbbbbb' tauri-dev-existing.log
           grep -q 'tracks: redownload: Re-download of Title bbbbbbbbbbb failed, the old file was kept' tauri-dev-existing.log
-          grep -qx mp3 "$RUNNER_TEMP/existing-music/Existing TF2/bbbbbbbbbbb_Title bbbbbbbbbbb.mp3"
+          grep -qx mp3 "$moved/Existing TF2/bbbbbbbbbbb_Title bbbbbbbbbbb.mp3"
           # Logs screen (task 6.6): both logs, then errors only (time, track title, message).
           grep 'setup: logs:' tauri-dev-existing.log
           grep -q 'logs: shown: .*Sync log Old CLI sync line Errors .*Title ccccccccccc Video unavailable' tauri-dev-existing.log
@@ -330,14 +338,14 @@ jobs:
             grep -qF "$f" prune-after.txt
           done
           if grep 'prune: after:' tauri-dev-existing.log | grep -q 'Removed Y\|Removed Z'; then echo 'pruned files still listed'; exit 1; fi
-          test ! -e "$RUNNER_TEMP/existing-music/Existing TF2/yyyyyyyyyyy_Removed Y.mp3"
-          test ! -e "$RUNNER_TEMP/existing-music/Existing TF2/zzzzzzzzzzz_Removed Z.mp3"
+          test ! -e "$moved/Existing TF2/yyyyyyyyyyy_Removed Y.mp3"
+          test ! -e "$moved/Existing TF2/zzzzzzzzzzz_Removed Z.mp3"
           # Fix cover art (task 6.8): the real MP3 without art gets the video's thumbnail; the
           # fake "echo mp3" file fails and is listed; "Title aaaaaaaaaaa.mp3" has no video ID prefix
           # and is not checked.
           grep 'setup: fix-art:' tauri-dev-existing.log
           grep -q 'fix-art: result: Added cover art to 1 file\. 1 file failed (listed in the error log)\. bbbbbbbbbbb_Title bbbbbbbbbbb.mp3: ' tauri-dev-existing.log
-          uv run python - "$RUNNER_TEMP/existing-music/Existing TF2/RlJy2Kt8Be0_No Art.mp3" <<'PY'
+          uv run python - "$moved/Existing TF2/RlJy2Kt8Be0_No Art.mp3" <<'PY'
           import sys
           from mutagen.id3 import ID3
           art = ID3(sys.argv[1]).getall("APIC")
@@ -352,9 +360,21 @@ jobs:
           grep -q 'sync: first job: .*Job finished: exit code' tauri-dev-existing.log
           "$exe" config show --json > config-after-remove.json
           uv run python -c "import json; c = json.load(open('config-after-remove.json')); assert c['playlists'] == [], c; print('playlist removed from config')"
-          test -f "$RUNNER_TEMP/existing-music/Existing TF2/Title aaaaaaaaaaa.mp3"
-          # The CLI schedule is gone and the app's daily sync took over its hour.
-          grep -qF 'WAX_DROP_SETTINGS: after setup {"daily_sync":true,"sync_hour":5,"launch_at_login":true,"last_scheduled_run":null,"setup_done":true}' tauri-dev-existing.log
+          test -f "$moved/Existing TF2/Title aaaaaaaaaaa.mp3"
+          # The CLI schedule is gone and the app's daily sync took over its hour (Settings showed it).
+          grep -q 'settings: loaded: daily=true hour=5 login=true workers=3' tauri-dev-existing.log
+          # Settings (task 6.9): the move-or-leave question with the DJay Pro reminder, then the
+          # playlist's folder moved (the MP3 checks above found its files there) and the old folder
+          # no longer has it; workers and delay are in config.toml, the rest in app.json.
+          grep 'setup: settings:' tauri-dev-existing.log
+          grep -q 'settings: asks: Move your playlist folders from .*existing-music to .*existing-music-moved, or leave them where they are? Then show the new folder to DJay Pro: .*Add Folder' tauri-dev-existing.log
+          grep -q 'settings: folder: Moved 1 playlist folder(s) to .*existing-music-moved\.' tauri-dev-existing.log
+          test ! -e "$RUNNER_TEMP/existing-music/Existing TF2"
+          grep -q 'settings: saved: Saved\.' tauri-dev-existing.log
+          uv run python -c "import json; c = json.load(open('config-after-remove.json')); assert c['output_dir'].endswith('existing-music-moved') and c['workers'] == 2 and c['download_delay_seconds'] == 1.5, c; print('config.toml has the new settings:', c['output_dir'], c['workers'], c['download_delay_seconds'])"
+          grep -qF 'settings: app.json: {"daily_sync":false,"sync_hour":22,"launch_at_login":false,"last_scheduled_run":null,"setup_done":true}' tauri-dev-existing.log
+          # (Read from app.json again when the walk ends, before the tray checks save their own values.)
+          grep -qF 'WAX_DROP_SETTINGS: after setup {"daily_sync":false,"sync_hour":22,"launch_at_login":false,"last_scheduled_run":null,"setup_done":true}' tauri-dev-existing.log
           "$exe" schedule status --json | tee schedule-after.json
           grep -q '"installed": false' schedule-after.json
           if [ "$RUNNER_OS" = macOS ]; then
