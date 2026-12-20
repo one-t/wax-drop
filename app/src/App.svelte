@@ -8,6 +8,7 @@
   import Sync from './Sync.svelte'
   import ToolsStatus from './ToolsStatus.svelte'
   import Tracks from './Tracks.svelte'
+  import UpdateStatus from './UpdateStatus.svelte'
   import { getSettings, type AppSettings } from './engine'
   import { job, startSync } from './job.svelte'
 
@@ -79,6 +80,7 @@
 {/if}
 
 <ToolsStatus />
+<UpdateStatus />
 
 <style>
   main {
