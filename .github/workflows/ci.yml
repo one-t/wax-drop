@@ -71,7 +71,7 @@ jobs:
       - name: App settings tests (task 4.4, values survive a restart)
         working-directory: app/src-tauri
         run: cargo test -p wax-drop-settings
-      - name: Scheduler tests (task 7.1, injected clock)
+      - name: Scheduler tests (task 7.1 injected clock, 7.2 notification text)
         working-directory: app/src-tauri
         run: cargo test -p wax-drop-scheduler
       - name: Tool downloader tests (task 5.1, local file server, checksum mismatch)
@@ -202,6 +202,15 @@ jobs:
           grep -q 'setup: step finish: .*Start Wax Drop when I log in' tauri-dev.log
           grep -q 'setup: main window (after-setup): .*Sync now' tauri-dev.log
           grep -qF 'WAX_DROP_SETTINGS: after setup {"daily_sync":true,"sync_hour":3,"launch_at_login":true,"last_scheduled_run":null,"setup_done":true}' tauri-dev.log
+          # Launch at login (task 7.2): setup left it on, so the OS starts the app with --autostart.
+          grep 'autostart:' tauri-dev.log
+          grep -q 'autostart: launch at login on (registered: true)' tauri-dev.log
+          if [ "$RUNNER_OS" = macOS ]; then
+            grep -l -- '--autostart' ~/Library/LaunchAgents/*.plist
+          else
+            pwsh -NoProfile -Command "(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').'Wax Drop'" | tee login-item.txt
+            grep -q -- '--autostart' login-item.txt
+          fi
           # Library screen (task 6.4): the new playlist's counts, nothing failed yet.
           grep -q 'library: counts: .*Team Fortress 2' tauri-dev.log
           grep -q 'library: failed: .*Nothing failed' tauri-dev.log
@@ -378,13 +387,24 @@ jobs:
           grep -qF 'settings: app.json: {"daily_sync":false,"sync_hour":22,"launch_at_login":false,"last_scheduled_run":null,"setup_done":true}' tauri-dev-existing.log
           # (Read from app.json again when the walk ends, before the tray checks save their own values.)
           grep -qF 'WAX_DROP_SETTINGS: after setup {"daily_sync":false,"sync_hour":22,"launch_at_login":false,"last_scheduled_run":null,"setup_done":true}' tauri-dev-existing.log
+          # Launch at login (task 7.2): setup turned it on, the Settings screen off again; the
+          # login item went with each save and is gone now.
+          grep 'autostart:' tauri-dev-existing.log
+          grep -q 'autostart: launch at login on (registered: true)' tauri-dev-existing.log
+          grep 'autostart:' tauri-dev-existing.log | tail -1 | grep -q 'launch at login off (registered: false)'
+          if [ "$RUNNER_OS" = macOS ]; then
+            if grep -l -- '--autostart' ~/Library/LaunchAgents/*.plist; then echo 'login item still there'; exit 1; fi
+          else
+            pwsh -NoProfile -Command "(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').'Wax Drop'" | tee login-item.txt
+            if grep -q -- '--autostart' login-item.txt; then echo 'login item still there'; exit 1; fi
+          fi
           "$exe" schedule status --json | tee schedule-after.json
           grep -q '"installed": false' schedule-after.json
           if [ "$RUNNER_OS" = macOS ]; then
             test ! -e ~/Library/LaunchAgents/com.autodj.sync.plist
             if launchctl list com.autodj.sync; then echo 'launchd job still loaded'; exit 1; fi
           fi
-      - name: tauri dev runs a missed daily sync by itself after it starts (task 7.1)
+      - name: tauri dev runs a missed daily sync by itself, started hidden at login, and notifies (tasks 7.1, 7.2)
         working-directory: app
         timeout-minutes: 15
         env:
@@ -401,10 +421,25 @@ jobs:
           "$exe" playlist add "https://www.youtube.com/playlist?list=PLBB231211A4F62143" --label "Scheduled TF2" --max-tracks 1
           printf '{"daily_sync":true,"sync_hour":0,"launch_at_login":false,"last_scheduled_run":1766000000,"setup_done":true}' > "$AUTO_DJ_HOME/app.json"
           before=$(grep -c 'Sync started' "$AUTO_DJ_HOME/sync.log" || true)
-          npx tauri dev 2>&1 | tee tauri-dev-scheduler.log
+          # Started as the login item starts it (task 7.2): --autostart, so no window at first.
+          ./node_modules/.bin/tauri dev -- -- --autostart 2>&1 | tee tauri-dev-scheduler.log
           grep 'scheduler:' tauri-dev-scheduler.log
+          grep -q 'scheduler: started at login: true, window visible: Some(false)' tauri-dev-scheduler.log
           test "$(grep -c 'scheduler: started the daily sync' tauri-dev-scheduler.log)" = 1
           grep -q 'scheduler: daily sync finished' tauri-dev-scheduler.log
+          # Completion notification (task 7.2): shown with the run's counts when it added or failed
+          # something, not shown when it did neither.
+          run=$(grep 'scheduler: run finished:' tauri-dev-scheduler.log)
+          echo "$run"
+          if echo "$run" | grep -q 'finished: 0 downloaded, 0 failed, 0 playlist errors'; then
+            grep -q 'scheduler: no notification (nothing added or failed)' tauri-dev-scheduler.log
+          else
+            added=$(echo "$run" | sed 's/.*finished: \([0-9]*\) downloaded, \([0-9]*\) failed.*/\1 added, \2 failed./')
+            grep -qF "scheduler: notification shown: Wax Drop sync finished: $added" tauri-dev-scheduler.log
+          fi
+          # A click on it shows the window on the Library screen's failed list.
+          grep -q 'scheduler: after click, window visible: true' tauri-dev-scheduler.log
+          grep -q 'WAX_DROP_TRAY: notification click: Library .*Failed downloads' tauri-dev-scheduler.log
           after=$(grep -c 'Sync started' "$AUTO_DJ_HOME/sync.log")
           echo "sync.log runs: $before before, $after after"
           test "$after" -gt "$before"

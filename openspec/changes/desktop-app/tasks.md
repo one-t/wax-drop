@@ -56,7 +56,7 @@
 ## 7. Background behaviour
 
 - [x] 7.1 Scheduler: minute tick, run once per day after the chosen hour, catch-up after sleep/startup, skip while a job runs; verify with a Rust test using an injected clock (`cargo test -p wax-drop-scheduler`: minute ticks over three days start one sync each day at the hour, a sync missed while asleep or closed runs once on the first tick after, a due sync waits while another job runs, off/setup-not-done never starts one, a new hour applies at once; CI also starts the real app on macOS and Windows with a missed slot and checks it starts one real sync by itself and records it in `app.json`)
-- [ ] 7.2 Autostart (hidden in tray) and completion notifications on both platforms (click opens the failed list); verify by hand after a reboot and a scheduled run
+- [ ] 7.2 Autostart (hidden in tray) and completion notifications on both platforms (click opens the failed list); verify by hand after a reboot and a scheduled run (built: `cargo test -p wax-drop-scheduler` checks the notification text from the engine's `run_finished` counts, silent when nothing was added or failed; CI's new-user and existing-library smokes check the login item is registered with `--autostart` after setup and removed when Settings turns it off, on macOS and Windows; CI's scheduler run starts the app with `--autostart`, checks the window stays hidden, the notification matches the real sync's counts and a click opens the Library's failed list. The hand check after a reboot and a real scheduled run is a `needs-mat` issue)
 
 ## 8. Releases and distribution
 

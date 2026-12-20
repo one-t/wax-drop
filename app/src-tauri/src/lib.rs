@@ -8,6 +8,7 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
 use wax_drop_jobs::{JobEvent, JobRunner, Stream};
 use wax_drop_settings::AppSettings;
 
+mod background;
 mod managed_tools;
 mod tray;
 mod updates;
@@ -198,7 +199,10 @@ fn settings_get(app: AppHandle) -> Result<AppSettings, String> {
 fn settings_set(app: AppHandle, mut settings: AppSettings) -> Result<(), String> {
   let dir = settings_dir(&app)?;
   settings.last_scheduled_run = wax_drop_settings::load(&dir).last_scheduled_run;
-  wax_drop_settings::save(&dir, &settings).map_err(|e| e.to_string())
+  wax_drop_settings::save(&dir, &settings).map_err(|e| e.to_string())?;
+  // Launch at login (task 7.2): the login item follows the saved value at once.
+  background::apply_login_item(&app, &settings);
+  Ok(())
 }
 
 /// Daily background sync (task 7.1; design.md, decision 6): ticks at startup and then once a
@@ -222,10 +226,14 @@ fn start_scheduler(app: &AppHandle) {
         }
       }
     };
+    if smoke {
+      let visible = app.get_webview_window("main").map(|w| w.is_visible().unwrap_or(false));
+      println!("scheduler: started at login: {}, window visible: {visible:?}", background::started_at_login());
+    }
     let mut scheduler = Scheduler::new(dir, since);
     for minute in 0u32.. {
       let now = chrono::Local::now();
-      match scheduler.tick(&now, || start_job(&app, vec!["sync".into(), "--events".into()])) {
+      match scheduler.tick(&now, || start_background_sync(&app)) {
         Tick::Started { save_error } => {
           println!("scheduler: started the daily sync at {}", now.format("%Y-%m-%d %H:%M"));
           if let Some(e) = save_error {
@@ -237,6 +245,19 @@ fn start_scheduler(app: &AppHandle) {
               std::thread::sleep(std::time::Duration::from_secs(1));
             }
             println!("scheduler: daily sync finished");
+            // Task 7.2: do what a click on the notification does (CI can't click one), then the
+            // web view reports which screen is showing.
+            std::thread::sleep(std::time::Duration::from_secs(2));
+            background::open_failed_list(&app);
+            std::thread::sleep(std::time::Duration::from_secs(3));
+            if let Some(window) = app.get_webview_window("main") {
+              println!("scheduler: after click, window visible: {}", window.is_visible().unwrap_or(false));
+              let _ = window.eval(
+                "window.__TAURI_INTERNALS__.invoke('smoke_note', { line: 'notification click: ' + \
+                   [...document.querySelectorAll('.screen')].filter((s) => !s.hidden).map((s) => s.innerText).join(' ').replace(/\\s+/g, ' ').slice(0, 300) })",
+              );
+            }
+            std::thread::sleep(std::time::Duration::from_secs(3));
             app.exit(0);
             return;
           }
@@ -251,6 +272,32 @@ fn start_scheduler(app: &AppHandle) {
       std::thread::sleep(TICK);
     }
   });
+}
+
+/// Brings the login item in line with `app.json` at startup (it may have changed while the app
+/// was not running).
+fn start_login_item(app: &AppHandle) {
+  let app = app.clone();
+  std::thread::spawn(move || match settings_dir(&app) {
+    Ok(dir) => background::apply_login_item(&app, &wax_drop_settings::load(&dir)),
+    Err(e) => eprintln!("autostart: no settings folder: {e}"),
+  });
+}
+
+/// The scheduler's sync (task 7.2): watched for its `run_finished` counts, which become the
+/// completion notification when it ends.
+fn start_background_sync(app: &AppHandle) -> Result<(), String> {
+  use std::sync::{Arc, Mutex};
+  let last = Arc::new(Mutex::new(None));
+  let handle = app.clone();
+  start_job_with(app, vec!["sync".into(), "--events".into()], move |event| match event {
+    JobEvent::Line { line, .. } => {
+      if let Some(run) = wax_drop_scheduler::notice::run_finished(line) {
+        *last.lock().unwrap() = Some(run);
+      }
+    }
+    JobEvent::Finished { .. } => background::sync_finished(&handle, last.lock().unwrap().take()),
+  })
 }
 
 /// Engine commands that run as jobs (they take the engine's job lock and support `--events`).
@@ -282,6 +329,14 @@ impl From<JobEvent> for JobPayload {
 /// Starts an engine job (e.g. `["sync", "--events"]`), streams it to the web view as `job`
 /// events and shows it in the tray. Fails if another job is running.
 pub(crate) fn start_job(app: &AppHandle, args: Vec<String>) -> Result<(), String> {
+  start_job_with(app, args, |_| {})
+}
+
+/// [`start_job`] that also passes every event to `watch` before the web view gets it.
+fn start_job_with<W>(app: &AppHandle, args: Vec<String>, watch: W) -> Result<(), String>
+where
+  W: Fn(&JobEvent) + Send + Sync + 'static,
+{
   tray::smoke_log(&format!("job requested: {args:?}"));
   let Some(command) = args.first().filter(|c| JOB_COMMANDS.contains(&c.as_str())).cloned() else {
     return Err(format!("not an engine job: {args:?}"));
@@ -304,6 +359,7 @@ pub(crate) fn start_job(app: &AppHandle, args: Vec<String>) -> Result<(), String
   let emitter = app.clone();
   let started = runner.start(&engine, &args, &[(managed_tools::ENV, tools_dir.as_os_str())], move |event| {
     let finished = matches!(event, JobEvent::Finished { .. });
+    watch(&event);
     let _ = emitter.emit("job", JobPayload::from(event));
     if finished {
       tray::set_job(&emitter, None);
@@ -485,6 +541,8 @@ pub fn run() {
       tray::show_main(app);
     }))
     .plugin(tauri_plugin_dialog::init())
+    .plugin(tauri_plugin_notification::init())
+    .plugin(background::autostart_plugin())
     .plugin(tauri_plugin_updater::Builder::new().build())
     .manage(JobRunner::default())
     .manage(updates::Updates::default())
@@ -501,6 +559,13 @@ pub fn run() {
     .setup(|app| {
       managed_tools::ensure(app.handle());
       tray::create(app.handle())?;
+      // Task 7.2: the window starts hidden (tauri.conf.json) and is shown unless the OS started
+      // the app at login, which leaves it in the tray.
+      if !background::started_at_login() {
+        tray::show_main(app.handle());
+      }
+      background::handle_clicks(app.handle());
+      start_login_item(app.handle());
       updates::start(app.handle());
       start_scheduler(app.handle());
       #[cfg(debug_assertions)]

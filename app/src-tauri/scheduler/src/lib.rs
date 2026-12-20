@@ -11,6 +11,8 @@
 
 use std::path::PathBuf;
 
+pub mod notice;
+
 use chrono::{DateTime, Duration, LocalResult, NaiveDate, NaiveDateTime, TimeZone};
 
 /// How often the app's scheduler wakes.
