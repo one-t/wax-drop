@@ -5,6 +5,7 @@
   import Playlists from './Playlists.svelte'
   import Setup from './Setup.svelte'
   import Sync from './Sync.svelte'
+  import ToolsStatus from './ToolsStatus.svelte'
   import Tracks from './Tracks.svelte'
   import { getSettings, type AppSettings } from './engine'
   import { job, startSync } from './job.svelte'
@@ -73,6 +74,8 @@
     <div class="screen" hidden={screen !== 'logs'}><Logs shown={screen === 'logs'} /></div>
   </div>
 {/if}
+
+<ToolsStatus />
 
 <style>
   main {

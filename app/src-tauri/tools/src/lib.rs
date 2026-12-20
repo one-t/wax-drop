@@ -70,6 +70,15 @@ impl Manifest {
   }
 }
 
+/// The downloads whose files are not all in `tools_dir` yet. Tools already there are kept as they
+/// are (yt-dlp updates itself; the engine runs `yt-dlp -U`), so a complete folder needs no network.
+pub fn missing<'a>(downloads: &'a [Download], tools_dir: &Path) -> Vec<&'a Download> {
+  downloads
+    .iter()
+    .filter(|d| d.installed_files().iter().any(|name| !tools_dir.join(name).is_file()))
+    .collect()
+}
+
 /// The manifest key for the machine this runs on; `None` where the app does not ship.
 pub fn current_platform() -> Option<&'static str> {
   match (std::env::consts::OS, std::env::consts::ARCH) {
@@ -257,7 +266,16 @@ fn replace_installed(download: &Download, staging: &Path, tools_dir: &Path) -> R
 #[cfg(unix)]
 fn make_executable(path: &Path) -> io::Result<()> {
   use std::os::unix::fs::PermissionsExt;
-  fs::set_permissions(path, fs::Permissions::from_mode(0o755))
+  fs::set_permissions(path, fs::Permissions::from_mode(0o755))?;
+  // A quarantined tool would be stopped by Gatekeeper when the engine runs it. Our own downloads
+  // normally carry no quarantine flag; clear it anyway (no flag is not an error worth reporting).
+  #[cfg(target_os = "macos")]
+  let _ = std::process::Command::new("/usr/bin/xattr")
+    .args(["-d", "com.apple.quarantine"])
+    .arg(path)
+    .stderr(std::process::Stdio::null())
+    .status();
+  Ok(())
 }
 
 #[cfg(not(unix))]

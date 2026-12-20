@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::thread;
 
 use sha2::{Digest, Sha256};
-use wax_drop_tools::{Download, Manifest, ToolError, Unpack, current_platform, install};
+use wax_drop_tools::{Download, Manifest, ToolError, Unpack, current_platform, install, missing};
 
 /// Serves `files` (path -> bytes) over HTTP on 127.0.0.1; unknown paths get 404.
 fn serve(files: Vec<(&'static str, Vec<u8>)>) -> String {
@@ -204,6 +204,33 @@ fn unreachable_server_keeps_the_previous_version() {
   assert!(matches!(install(&d, &dir, |_, _| {}), Err(ToolError::Network(_))));
   assert_eq!(fs::read(dir.join("yt-dlp")).unwrap(), b"previous version");
   assert_eq!(listing(&dir), ["yt-dlp"]);
+  fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn only_missing_tools_are_downloaded_so_a_full_folder_needs_no_network() {
+  // Bug #34: the app fetches what is missing at startup; offline with every tool present is fine.
+  let ytdlp = file_download("http://127.0.0.1:9/yt-dlp".into(), b"x", "yt-dlp");
+  let ff = Download {
+    name: "ffmpeg".into(),
+    version: "1".into(),
+    url: "http://127.0.0.1:9/ffmpeg.zip".into(),
+    sha256: sha(b"x"),
+    size: 1,
+    unpack: Unpack::Zip {
+      files: [("ffmpeg".to_string(), "ffmpeg".to_string()), ("ffprobe".to_string(), "ffprobe".to_string())].into(),
+    },
+  };
+  let downloads = [ytdlp, ff];
+  let dir = temp_dir("missing");
+  let names = |m: Vec<&Download>| m.iter().map(|d| d.name.clone()).collect::<Vec<_>>();
+  assert_eq!(names(missing(&downloads, &dir)), ["yt-dlp", "ffmpeg"], "folder not created yet");
+  fs::create_dir_all(&dir).unwrap();
+  fs::write(dir.join("yt-dlp"), b"installed").unwrap();
+  fs::write(dir.join("ffmpeg"), b"installed").unwrap();
+  assert_eq!(names(missing(&downloads, &dir)), ["ffmpeg"], "ffprobe from the same zip is missing");
+  fs::write(dir.join("ffprobe"), b"installed").unwrap();
+  assert!(missing(&downloads, &dir).is_empty());
   fs::remove_dir_all(&dir).unwrap();
 }
 

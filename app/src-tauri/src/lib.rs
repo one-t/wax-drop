@@ -8,6 +8,7 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
 use wax_drop_jobs::{JobEvent, JobRunner, Stream};
 use wax_drop_settings::AppSettings;
 
+mod managed_tools;
 mod tray;
 
 /// The frozen engine (PyInstaller one-folder build) ships as the `engine/` resource
@@ -28,9 +29,11 @@ fn engine_path(app: &AppHandle) -> Result<PathBuf, String> {
 }
 
 /// Runs `auto-dj doctor --json` and returns its JSON. Exit 2 (tools missing) still prints
-/// the full report, so only other exit codes or empty output are errors.
-#[tauri::command]
+/// the full report, so only other exit codes or empty output are errors. Waits for the app's
+/// tools download first, so the check shows the tools the syncs will use.
+#[tauri::command(async)]
 fn engine_doctor(app: AppHandle) -> Result<String, String> {
+  let _ = managed_tools::wait_ready(&app);
   run_doctor(&app)
 }
 
@@ -49,7 +52,7 @@ fn run_doctor(app: &AppHandle) -> Result<String, String> {
 /// Runs one engine command to completion (no console window on Windows) and returns its output.
 fn run_engine<S: AsRef<std::ffi::OsStr>>(app: &AppHandle, args: &[S]) -> Result<std::process::Output, String> {
   let mut cmd = Command::new(engine_path(app)?);
-  cmd.args(args);
+  cmd.args(args).env(managed_tools::ENV, managed_tools::engine_env(app));
   #[cfg(windows)]
   {
     use std::os::windows::process::CommandExt;
@@ -90,6 +93,11 @@ struct EngineOutput {
 fn engine_run(app: AppHandle, args: Vec<String>) -> Result<EngineOutput, String> {
   if !QUERY_COMMANDS.iter().any(|prefix| args.len() >= prefix.len() && prefix.iter().zip(&args).all(|(p, a)| p == a)) {
     return Err(format!("not an engine query: {args:?}"));
+  }
+  // Checking a playlist link runs yt-dlp: wait for the tools download (a failure is then
+  // reported by the engine's own exit-2 message).
+  if args.starts_with(&["playlist".to_string(), "probe".to_string()]) {
+    let _ = managed_tools::wait_ready(&app);
   }
   let out = run_engine(&app, &args)?;
   Ok(EngineOutput {
@@ -213,10 +221,16 @@ pub(crate) fn start_job(app: &AppHandle, args: Vec<String>) -> Result<(), String
   if runner.is_running() {
     return Err("another job is running".into());
   }
+  match managed_tools::status(app) {
+    managed_tools::ToolsStatus::Ready => {}
+    managed_tools::ToolsStatus::Failed { message } => return Err(message),
+    _ => return Err("Wax Drop is still downloading its tools. Try again when that has finished.".into()),
+  }
   let engine = engine_path(app)?;
+  let tools_dir = managed_tools::engine_env(app);
   tray::set_job(app, Some(&command));
   let emitter = app.clone();
-  let started = runner.start(&engine, &args, move |event| {
+  let started = runner.start(&engine, &args, &[(managed_tools::ENV, tools_dir.as_os_str())], move |event| {
     let finished = matches!(event, JobEvent::Finished { .. });
     let _ = emitter.emit("job", JobPayload::from(event));
     if finished {
@@ -356,7 +370,8 @@ fn start_smoke(app: &AppHandle) {
       "window.__waxSmoke && window.__waxSmoke({})",
       serde_json::to_string(&music.display().to_string()).unwrap_or_default()
     );
-    for tick in 0..360 {
+    // (Up to 10 minutes: on a fresh runner the app first downloads its tools, bug #34.)
+    for tick in 0..600 {
       std::thread::sleep(std::time::Duration::from_secs(1));
       if SMOKE_REPORTED.load(Ordering::SeqCst) {
         // The tray checks in smoke_report take at most ~30 s more.
@@ -399,6 +414,7 @@ pub fn run() {
     }))
     .plugin(tauri_plugin_dialog::init())
     .manage(JobRunner::default())
+    .manage(managed_tools::Tools::default())
     .on_window_event(|window, event| {
       // Closing the window only hides it; the app keeps running in the tray.
       if let WindowEvent::CloseRequested { api, .. } = event
@@ -409,6 +425,7 @@ pub fn run() {
       }
     })
     .setup(|app| {
+      managed_tools::ensure(app.handle());
       tray::create(app.handle())?;
       #[cfg(debug_assertions)]
       start_smoke(app.handle());
@@ -426,6 +443,8 @@ pub fn run() {
     job_cancel,
     settings_get,
     settings_set,
+    managed_tools::tools_status,
+    managed_tools::tools_retry,
     smoke_report,
     smoke_note
   ]);
@@ -440,7 +459,9 @@ pub fn run() {
     job_start,
     job_cancel,
     settings_get,
-    settings_set
+    settings_set,
+    managed_tools::tools_status,
+    managed_tools::tools_retry
   ]);
   builder
     .build(tauri::generate_context!())

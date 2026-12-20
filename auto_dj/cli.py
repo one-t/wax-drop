@@ -129,6 +129,11 @@ def _check_deps():
     if missing:
         tools = ", ".join(missing)
         click.echo(f"Error: Required tool(s) not found in {searched_locations()}: {tools}", err=True)
+        if tools_dir() is not None:
+            # Run by the Wax Drop app, which downloads its own tools: no terminal install hint.
+            click.echo(f"Error: Wax Drop couldn't get its download tools ({tools} missing). "
+                       "Choose Retry in Wax Drop to download them again.", err=True)
+            sys.exit(EXIT_TOOLS)
         if sys.platform == "win32":
             hint = "winget install yt-dlp.yt-dlp Gyan.FFmpeg"
         elif sys.platform == "darwin":
