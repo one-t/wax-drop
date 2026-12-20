@@ -71,6 +71,9 @@ jobs:
       - name: App settings tests (task 4.4, values survive a restart)
         working-directory: app/src-tauri
         run: cargo test -p wax-drop-settings
+      - name: Scheduler tests (task 7.1, injected clock)
+        working-directory: app/src-tauri
+        run: cargo test -p wax-drop-scheduler
       - name: Tool downloader tests (task 5.1, local file server, checksum mismatch)
         working-directory: app/src-tauri
         run: cargo test -p wax-drop-tools
@@ -381,6 +384,31 @@ jobs:
             test ! -e ~/Library/LaunchAgents/com.autodj.sync.plist
             if launchctl list com.autodj.sync; then echo 'launchd job still loaded'; exit 1; fi
           fi
+      - name: tauri dev runs a missed daily sync by itself after it starts (task 7.1)
+        working-directory: app
+        timeout-minutes: 15
+        env:
+          # Not WAX_DROP_SMOKE: the app starts as a user starts it; it quits once the sync ends.
+          WAX_DROP_SCHEDULER_SMOKE: "1"
+          AUTO_DJ_HOME: ${{ runner.temp }}/auto-dj-home-existing
+          AUTO_DJ_TOOLS_DIR: ${{ runner.temp }}/app-tools
+        run: |
+          # Setup done, daily sync on at 00:00, the last scheduled sync a year ago: the missed
+          # sync must start on its own soon after the app starts, once, and be recorded. (The step
+          # above removed the playlist; the engine refuses to sync none, so one comes back, newest 1.)
+          exe=../dist/auto-dj/auto-dj
+          if [ "$RUNNER_OS" = Windows ]; then exe=../dist/auto-dj/auto-dj.exe; fi
+          "$exe" playlist add "https://www.youtube.com/playlist?list=PLBB231211A4F62143" --label "Scheduled TF2" --max-tracks 1
+          printf '{"daily_sync":true,"sync_hour":0,"launch_at_login":false,"last_scheduled_run":1766000000,"setup_done":true}' > "$AUTO_DJ_HOME/app.json"
+          before=$(grep -c 'Sync started' "$AUTO_DJ_HOME/sync.log" || true)
+          npx tauri dev 2>&1 | tee tauri-dev-scheduler.log
+          grep 'scheduler:' tauri-dev-scheduler.log
+          test "$(grep -c 'scheduler: started the daily sync' tauri-dev-scheduler.log)" = 1
+          grep -q 'scheduler: daily sync finished' tauri-dev-scheduler.log
+          after=$(grep -c 'Sync started' "$AUTO_DJ_HOME/sync.log")
+          echo "sync.log runs: $before before, $after after"
+          test "$after" -gt "$before"
+          uv run python -c "import json, os, time; s = json.load(open(os.path.join(os.environ['AUTO_DJ_HOME'], 'app.json'))); assert abs(time.time() - s['last_scheduled_run']) < 3600 and s['sync_hour'] == 0 and s['daily_sync'], s; print('last_scheduled_run recorded:', s)"
       - name: Bundled .app carries the engine and shows doctor --json
         if: runner.os == 'macOS'
         working-directory: app
