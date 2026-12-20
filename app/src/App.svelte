@@ -4,6 +4,7 @@
   import Playlists from './Playlists.svelte'
   import Setup from './Setup.svelte'
   import Sync from './Sync.svelte'
+  import Tracks from './Tracks.svelte'
   import { getSettings, type AppSettings } from './engine'
   import { job, startSync } from './job.svelte'
 
@@ -16,6 +17,7 @@
     ['home', 'Home'],
     ['sync', 'Sync'],
     ['library', 'Library'],
+    ['tracks', 'Tracks'],
     ['playlists', 'Playlists'],
   ] as const
   let screen = $state<(typeof screens)[number][0]>('home')
@@ -64,6 +66,7 @@
     <div class="screen" hidden={screen !== 'home'}><Home {justSetUp} {refresh} onSync={syncFromHome} /></div>
     <div class="screen" hidden={screen !== 'sync'}><Sync /></div>
     <div class="screen" hidden={screen !== 'library'}><Library {refresh} onSync={syncFromHome} /></div>
+    <div class="screen" hidden={screen !== 'tracks'}><Tracks {refresh} shown={screen === 'tracks'} /></div>
     <div class="screen" hidden={screen !== 'playlists'}><Playlists onChange={() => refresh++} /></div>
   </div>
 {/if}

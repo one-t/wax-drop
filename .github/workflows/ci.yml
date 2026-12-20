@@ -153,6 +153,8 @@ jobs:
           # Library screen (task 6.4): the new playlist's counts, nothing failed yet.
           grep -q 'library: counts: .*Team Fortress 2' tauri-dev.log
           grep -q 'library: failed: .*Nothing failed' tauri-dev.log
+          # Track list (task 6.5): the new playlist's screen opens.
+          grep -q 'tracks: list: Team Fortress 2' tauri-dev.log
           # Playlists screen (task 6.2): invalid link and duplicate refused, then rename + limit.
           grep -q 'playlists: list: Team Fortress 2' tauri-dev.log
           grep -q 'playlists: invalid link refused: Not a YouTube playlist link' tauri-dev.log
@@ -207,6 +209,8 @@ jobs:
           uv run auto-dj schedule install --hour 5
           mkdir -p "$RUNNER_TEMP/existing-music/Existing TF2"
           echo mp3 > "$RUNNER_TEMP/existing-music/Existing TF2/Title aaaaaaaaaaa.mp3"
+          # A finished MP3 named like the engine names them, for the Track list (task 6.5).
+          echo mp3 > "$RUNNER_TEMP/existing-music/Existing TF2/bbbbbbbbbbb_Title bbbbbbbbbbb.mp3"
           "$exe" schedule status --json
           npx tauri dev 2>&1 | tee tauri-dev-existing.log
           grep 'WAX_DROP_TRAY: setup:' tauri-dev-existing.log
@@ -222,6 +226,16 @@ jobs:
           grep -q 'library: still failed: .*Title eeeeeeeeeee' tauri-dev-existing.log
           if grep 'library: still failed:' tauri-dev-existing.log | grep -q 'Title ccccccccccc\|Title ddddddddddd'; then echo 'retried tracks still listed as failed'; exit 1; fi
           uv run python -c "from auto_dj.db import StateDB; s = {r['video_id']: r['status'] for r in StateDB().get_tracks()}; print(s); assert s == {'aaaaaaaaaaa': 'downloaded', 'bbbbbbbbbbb': 'downloaded', 'ccccccccccc': 'pending', 'ddddddddddd': 'pending', 'eeeeeeeeeee': 'failed'}, s"
+          # Track list (task 6.5): every track with its status, search by title (any case), the
+          # file shown in Finder/Explorer, and a re-download that fails (fake video ID) keeps the file.
+          grep 'setup: tracks:' tauri-dev-existing.log
+          # (ccccccccccc was retried on the Library screen just before, so it is "To do" now.)
+          grep -q 'tracks: list: .*5 tracks.*Title aaaaaaaaaaa.*Downloaded.*Title ccccccccccc.*To do.*Title eeeeeeeeeee.*Failed' tauri-dev-existing.log
+          grep -q 'tracks: search "TITLE CCC": .*1 of 5 tracks.*Title ccccccccccc' tauri-dev-existing.log
+          if grep 'tracks: search "TITLE CCC":' tauri-dev-existing.log | grep -q 'Title ddddddddddd'; then echo 'search did not filter'; exit 1; fi
+          grep -q 'tracks: revealed: Opened \(Finder\|Explorer\) at Title bbbbbbbbbbb' tauri-dev-existing.log
+          grep -q 'tracks: redownload: Re-download of Title bbbbbbbbbbb failed, the old file was kept' tauri-dev-existing.log
+          grep -qx mp3 "$RUNNER_TEMP/existing-music/Existing TF2/bbbbbbbbbbb_Title bbbbbbbbbbb.mp3"
           # Playlists screen (task 6.2): removing asks first, then the playlist is gone from the
           # config and its folder and MP3 stay on disk.
           grep -q 'playlists: remove asks: Stop syncing Existing TF2? Its folder and MP3s stay' tauri-dev-existing.log
