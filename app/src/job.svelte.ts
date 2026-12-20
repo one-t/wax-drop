@@ -20,6 +20,18 @@ export async function startSync(): Promise<void> {
   }
 }
 
+/** Downloads one track again (Track list, task 6.5); the old file is replaced only on success. */
+export async function startRedownload(videoId: string, playlistUrl: string): Promise<void> {
+  if (job.running) return
+  startView(job, 'redownload')
+  try {
+    await invoke('job_start', { args: ['redownload', videoId, '--playlist', playlistUrl, '--json'] })
+  } catch (e) {
+    job.running = false
+    job.startError = String(e) === 'another job is running' ? 'Another job is running. Try again when it has finished.' : String(e)
+  }
+}
+
 /** Asks the running job to stop: no new downloads start, running ones stop. */
 export async function cancelJob(): Promise<void> {
   if (await invoke<boolean>('job_cancel')) job.cancelling = true

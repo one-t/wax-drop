@@ -1,6 +1,6 @@
 <script lang="ts">
   import { cancelJob, job, startSync } from './job.svelte'
-  import { remaining } from './sync'
+  import { redownloadResult, remaining } from './sync'
 
   // Sync screen (task 6.3): start a sync, follow each track live, cancel, see the summary.
   // The job keeps running when the window is closed; reopening shows where it is.
@@ -19,6 +19,8 @@
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
   // Newest activity first: running tracks on top, then the finished ones, latest first.
   let rows = $derived([...job.tracks].reverse().sort((a, b) => Number(b.status === 'downloading') - Number(a.status === 'downloading')))
+  // A re-download started from the Track list (task 6.5) also shows its result here.
+  const redownload = $derived(redownloadResult(job))
 </script>
 
 <main>
@@ -30,6 +32,8 @@
         <div class="grow" data-sync-progress>
           {#if job.cancelling}
             <b>Stopping…</b> <span class="muted">Downloads that are running are being stopped.</span>
+          {:else if job.command === 'redownload'}
+            <b>Downloading one track again…</b> <span class="muted">The old file stays until the new one is complete.</span>
           {:else if job.playlist}
             <b>Syncing {job.playlist}</b>
             {#if job.playlists > 1}<span class="muted">· playlist {job.playlistsStarted} of {job.playlists}</span>{/if}
@@ -45,7 +49,13 @@
     {:else}
       {#if job.end}
         <div data-job-finished>
-          {#if job.summary}
+          {#if redownload}
+            {#if redownload.ok}
+              <p data-sync-summary><b>Downloaded again:</b> {redownload.path}</p>
+            {:else}
+              <p class="bad" data-sync-summary>Re-download failed, the old file was kept. {redownload.message ?? ''}</p>
+            {/if}
+          {:else if job.summary}
             <p data-sync-summary>
               <b>{job.summary.cancelled ? 'Sync cancelled' : 'Sync finished'}:</b>
               {plural(job.summary.downloaded, 'track')} downloaded, {job.summary.failed} failed{job.summary.enumeration_errors
