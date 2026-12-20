@@ -199,6 +199,37 @@ def test_tracks_json_and_playlist_filter(env):
     assert gone["status"] == "downloaded" and gone["path"] is None
 
 
+def test_retry_selected_ids_only(env):
+    other = "https://www.youtube.com/playlist?list=PL9"
+    env.playlist = _videos("bad00000001", "bad00000002", "bad00000003", "aaaaaaaaaaa")
+    run("sync")
+    env.db.upsert_video("bad00000001", other, "Same video, other playlist")
+    env.db.mark_failed("bad00000001", other, "Video unavailable")
+    result = run("retry", "--url", URL, "--ids", "bad00000001,bad00000002", "--json")
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout) == {"reset": 2}
+    rows = {(t["playlist_url"], t["video_id"]): t for t in json.loads(run("tracks", "--json").stdout)}
+    assert rows[(URL, "bad00000001")]["status"] == "pending"
+    assert rows[(URL, "bad00000002")]["status"] == "pending"
+    assert rows[(URL, "bad00000003")]["status"] == "failed"  # not selected
+    assert rows[(other, "bad00000001")]["status"] == "failed"  # same id, other playlist
+    assert rows[(URL, "aaaaaaaaaaa")]["status"] == "downloaded"
+    # only failed tracks are reset; --ids without --url covers every playlist
+    assert json.loads(run("retry", "--ids", "aaaaaaaaaaa,bad00000001", "--json").stdout) == {"reset": 1}
+    assert _status_in(env.db, other, "bad00000001") == "pending"
+    assert _status_in(env.db, URL, "aaaaaaaaaaa") == "downloaded"
+    # retry everything (the old behaviour) still works and reports a count
+    assert json.loads(run("retry", "--json").stdout) == {"reset": 1}
+    assert _status_in(env.db, URL, "bad00000003") == "pending"
+
+
+def _status_in(db, url, video_id):
+    with db._conn() as conn:
+        return conn.execute(
+            "SELECT status FROM videos WHERE video_id = ? AND playlist_id = ?", (video_id, url)
+        ).fetchone()["status"]
+
+
 # ------------------------------------------------------------------ 2.5 settings editing
 
 

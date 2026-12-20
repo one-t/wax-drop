@@ -148,15 +148,21 @@ class StateDB:
                 (video_id, playlist_id),
             )
 
-    def reset_failed(self, playlist_id: str | None = None):
+    def reset_failed(self, playlist_id: str | None = None, video_ids: list[str] | None = None) -> int:
+        """Set failed tracks back to pending (optionally one playlist's, or only some videos).
+
+        Returns how many tracks were reset.
+        """
+        query = "UPDATE videos SET status = 'pending' WHERE status = 'failed'"
+        params: list[str] = []
+        if playlist_id:
+            query += " AND playlist_id = ?"
+            params.append(playlist_id)
+        if video_ids is not None:
+            query += f" AND video_id IN ({','.join('?' * len(video_ids))})"
+            params.extend(video_ids)
         with self._conn() as conn:
-            if playlist_id:
-                conn.execute(
-                    "UPDATE videos SET status = 'pending' WHERE status = 'failed' AND playlist_id = ?",
-                    (playlist_id,),
-                )
-            else:
-                conn.execute("UPDATE videos SET status = 'pending' WHERE status = 'failed'")
+            return conn.execute(query, params).rowcount
 
     def get_label(self, playlist_id: str) -> str | None:
         with self._conn() as conn:

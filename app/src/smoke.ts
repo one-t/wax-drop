@@ -76,6 +76,45 @@ function playlistStep() {
   }
 }
 
+// Library screen (task 6.4), first after setup. Counts are reported; the existing library has three
+// failed tracks, of which two are ticked and retried (CI then checks only those two are pending).
+let lib = 'nav'
+
+function libraryScreen() {
+  const error = find('[data-retry-error]')
+  if (error) once('retry-error', `library: retry failed: ${text(error)}`)
+  switch (lib) {
+    case 'nav':
+      if (click('[data-nav="library"]')) lib = 'counts'
+      break
+    case 'counts': {
+      const counts = find('[data-library-counts]')
+      const failed = find('[data-failed-list]')
+      if (!counts || !failed || !find('[data-library-row]')) break
+      note(`library: counts: ${text(counts)}`)
+      note(`library: failed: ${text(failed)}`)
+      lib = find('[data-failed-track]') ? 'select' : 'done'
+      break
+    }
+    case 'select':
+      if (click('[data-failed-track="ccccccccccc"] input') && click('[data-failed-track="ddddddddddd"] input'))
+        lib = 'retry'
+      break
+    case 'retry':
+      if (click('[data-retry-selected]')) lib = 'wait'
+      break
+    case 'wait': {
+      const result = find('[data-retry-result]')
+      if (result) {
+        note(`library: retried: ${text(result)}`)
+        note(`library: still failed: ${text(find('[data-failed-list]')!)}`)
+        lib = 'done'
+      }
+      break
+    }
+  }
+}
+
 // Playlists screen (task 6.2), after setup. New user (TF2 added in setup): an invalid link and the
 // already-added playlist are refused, then TF2 is renamed and limited to 5 videos. Existing
 // library ("Existing TF2"): the playlist is removed after the confirmation. Then the Sync screen
@@ -84,6 +123,7 @@ let pl = 'nav'
 const add = '[data-add-section] '
 
 function playlistsScreen() {
+  if (lib !== 'done') return libraryScreen()
   const error = find(add + '[data-playlist-error]')
   const rowError = find('[data-row-error]')
   if (rowError) once(`row-error:${pl}`, `playlists: ${pl} failed: ${text(rowError)}`)
