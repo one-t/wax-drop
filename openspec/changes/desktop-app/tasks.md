@@ -38,7 +38,7 @@
 ## 5. Managed tools
 
 - [x] 5.1 Tool manifest (URLs + SHA-256 per platform/arch for yt-dlp, Deno, ffmpeg/ffprobe) and a downloader with progress, checksum verification and keep-previous-on-failure; verify with tests against a local file server, including a checksum mismatch
-- [ ] 5.2 Daily `yt-dlp -U` before a sync, logged on failure; tool versions shown in Settings; verify by hand with an old pinned yt-dlp
+- [x] 5.2 Daily `yt-dlp -U` before a sync, logged on failure; tool versions shown in Settings; verify by hand with an old pinned yt-dlp (built in the engine's `sync`, so the app's Sync screen and scheduler get it without app code; tool versions are in `doctor --json` for the Settings screen, which is task 6.9)
 
 ## 6. Screens
 

@@ -18,6 +18,11 @@ def _in_tools_dir(name: str) -> Path | None:
     return candidate if candidate.is_file() else None
 
 
+def managed_tool(name: str) -> Path | None:
+    """`name` in AUTO_DJ_TOOLS_DIR (the app's own copy), or None; PATH is not searched."""
+    return _in_tools_dir(name)
+
+
 def find_tool(name: str) -> str | None:
     """Absolute path of `name`, from AUTO_DJ_TOOLS_DIR first, then PATH; None if missing."""
     found = _in_tools_dir(name)
