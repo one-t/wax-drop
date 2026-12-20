@@ -23,7 +23,8 @@ vi.mock('@tauri-apps/api/core', () => ({
 vi.mock('./engine', () => ({
   appInfo: async () => ({ os: 'macos', default_music_folder: '/music' }),
   engineDo: vi.fn(async (args: string[]) =>
-    args.includes('--move') ? 'Moved 2 playlist folder(s) to /new\noutput_dir = /new' : 'ok',
+    // (Windows ends lines with \r\n.)
+    args.includes('--move') ? 'Moved 2 playlist folder(s) to /new\r\noutput_dir = /new' : 'ok',
   ),
   engineJson: async (args: string[]) => {
     if (args.join(' ') === 'config show --json')

@@ -105,7 +105,7 @@
       await makeFolder(target)
       const out = await engineDo(['config', 'set', 'output_dir', target, ...(move ? ['--move'] : [])])
       folderResult = move
-        ? `${out.split('\n')[0]}.`
+        ? `${out.split(/\r?\n/)[0]}.`
         : `Music folder is now ${target}. Your playlist folders stayed in ${currentFolder}.`
       currentFolder = folder = target
       asking = false
