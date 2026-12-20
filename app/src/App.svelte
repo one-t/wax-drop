@@ -33,6 +33,8 @@
   let screen = $state<(typeof screens)[number][0]>('home')
   // Bumped when the Playlists screen changes the config, so Home shows the new list.
   let refresh = $state(0)
+  // Failed tracks in the library, shown as a badge on the Library nav item (task 6.10).
+  let failedCount = $state(0)
 
   // Home's Sync now opens the Sync screen and starts the sync there (task 6.3).
   function syncFromHome() {
@@ -77,12 +79,15 @@
     <nav>
       <div class="brand">Wax Drop</div>
       {#each screens as [id, name]}
-        <button data-nav={id} class={{ current: screen === id }} onclick={() => (screen = id)}>{name}</button>
+        <button data-nav={id} class={{ current: screen === id }} onclick={() => (screen = id)}>
+          {name}
+          {#if id === 'library' && failedCount}<span class="badge" data-failed-badge>{failedCount.toLocaleString()}</span>{/if}
+        </button>
       {/each}
     </nav>
     <div class="screen" hidden={screen !== 'home'}><Home {justSetUp} {refresh} onSync={syncFromHome} /></div>
     <div class="screen" hidden={screen !== 'sync'}><Sync /></div>
-    <div class="screen" hidden={screen !== 'library'}><Library {refresh} onSync={syncFromHome} /></div>
+    <div class="screen" hidden={screen !== 'library'}><Library {refresh} onSync={syncFromHome} onFailedCount={(n) => (failedCount = n)} /></div>
     <div class="screen" hidden={screen !== 'tracks'}><Tracks {refresh} shown={screen === 'tracks'} /></div>
     <div class="screen" hidden={screen !== 'playlists'}><Playlists onChange={() => refresh++} /></div>
     <div class="screen" hidden={screen !== 'logs'}><Logs shown={screen === 'logs'} /></div>
@@ -98,9 +103,12 @@
   main {
     padding: 24px 32px;
   }
+  /* The window never scrolls as a whole: each screen scrolls by itself, and list screens keep
+     their list scrolling inside the window (task 6.10). */
   .shell {
     display: flex;
-    min-height: 100vh;
+    height: 100vh;
+    overflow: hidden;
   }
   nav {
     width: 180px;
@@ -119,22 +127,40 @@
     padding: 4px 10px 14px;
   }
   nav button {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
     text-align: left;
     background: none;
     border: none;
     border-radius: 8px;
     color: var(--fg);
-    padding: 7px 10px;
+    padding: 8px 10px;
     font: inherit;
     cursor: pointer;
+  }
+  nav button:hover {
+    background: rgba(255, 255, 255, 0.03);
   }
   nav button.current {
     background: var(--accent-soft);
     color: var(--accent-ink);
+    font-weight: 600;
+  }
+  .badge {
+    background: var(--bad-soft);
+    color: var(--bad);
+    border-radius: 99px;
+    font-size: 11px;
+    font-weight: 400;
+    padding: 1px 7px;
+    font-variant-numeric: tabular-nums;
   }
   .screen {
     flex: 1;
     min-width: 0;
+    height: 100%;
+    overflow: auto;
   }
   .screen[hidden] {
     display: none;

@@ -6,8 +6,13 @@
   import FixArt from './FixArt.svelte'
   import { job } from './job.svelte'
   import { failedByPlaylist, retryAllCommands, retryCommands, runRetry, trackKey, type Track } from './library'
+  import { sortLibrary, totals, type LibraryColumn } from './lists'
 
-  let { refresh = 0, onSync }: { refresh?: number; onSync: () => void } = $props()
+  let {
+    refresh = 0,
+    onSync,
+    onFailedCount,
+  }: { refresh?: number; onSync: () => void; onFailedCount?: (n: number) => void } = $props()
 
   let playlists = $state<PlaylistStatus[]>([])
   let tracks = $state<Track[]>([])
@@ -21,6 +26,28 @@
   const failed = $derived(failedByPlaylist(tracks))
   const failedCount = $derived(failed.reduce((n, g) => n + g.tracks.length, 0))
   const message = (e: unknown) => String(e instanceof Error ? e.message : e)
+
+  // The counts table (task 6.10): click a column to sort, most failures first by default.
+  const columns: [LibraryColumn, string, string?][] = [
+    ['label', 'Playlist'],
+    ['total', 'Tracks'],
+    ['downloaded', 'Downloaded'],
+    ['pending', 'To do'],
+    ['failed', 'Failed'],
+    ['orphaned', 'Removed', 'Removed from the YouTube playlist; the MP3 is still on disk'],
+  ]
+  let sortBy = $state<LibraryColumn>('failed')
+  let query = $state('')
+  const rows = $derived(
+    sortLibrary(
+      playlists.filter((p) => p.label.toLowerCase().includes(query.trim().toLowerCase())),
+      sortBy,
+    ),
+  )
+  const sum = $derived(totals(playlists))
+  const fmt = (n: number) => n.toLocaleString()
+  // The Library nav item's badge.
+  $effect(() => onFailedCount?.(sum.failed))
 
   async function load() {
     try {
@@ -75,41 +102,62 @@
   }
 </script>
 
-<main>
-  <h1>Library</h1>
+<main class="page">
+  <div class="top">
+    <div>
+      <h1>Library</h1>
+      <div class="sub">Click a column to sort. Zeros are dimmed so the problems stand out.</div>
+    </div>
+    {#if playlists.length}
+      <input class="search" type="search" placeholder="Find a playlist…" bind:value={query} data-library-search />
+    {/if}
+  </div>
 
-  <section class="card" data-library-counts>
+  <section data-library-counts>
     {#if loadError}
-      <p class="bad">The sync engine did not answer: {loadError}</p>
+      <p class="card bad">The sync engine did not answer: {loadError}</p>
     {:else if !loaded}
-      <p class="muted">Loading…</p>
+      <p class="card muted">Loading…</p>
     {:else if !playlists.length}
-      <p class="muted" data-library-empty>No playlists yet. Add one on the Playlists screen.</p>
+      <p class="card muted" data-library-empty>No playlists yet. Add one on the Playlists screen.</p>
     {:else}
-      <table>
-        <thead>
-          <tr>
-            <th>Playlist</th>
-            <th>Tracks</th>
-            <th>Downloaded</th>
-            <th>To do</th>
-            <th>Failed</th>
-            <th title="Removed from the YouTube playlist; the MP3 is still on disk">Removed</th>
-          </tr>
-        </thead>
-        <tbody>
-          {#each playlists as p (p.url)}
-            <tr data-library-row={p.label}>
-              <td><b>{p.label}</b>{#if !p.synced}<span class="muted"> · not synced yet</span>{/if}</td>
-              <td>{p.total}</td>
-              <td>{p.downloaded}</td>
-              <td>{p.pending}</td>
-              <td class={{ bad: p.failed > 0 }}>{p.failed}</td>
-              <td>{p.orphaned}</td>
+      <div class="scroll counts">
+        <table class="data">
+          <thead>
+            <tr>
+              {#each columns as [id, name, title]}
+                <th class={{ sorted: sortBy === id }} {title} aria-sort={sortBy === id ? (id === 'label' ? 'ascending' : 'descending') : undefined}>
+                  <button data-sort={id} onclick={() => (sortBy = id)}>{name}</button>
+                </th>
+              {/each}
             </tr>
-          {/each}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {#each rows as p (p.url)}
+              <tr data-library-row={p.label}>
+                <td><b>{p.label}</b>{#if !p.synced}<span class="muted"> · not synced yet</span>{/if}</td>
+                <td>{fmt(p.total)}</td>
+                <td>{fmt(p.downloaded)}</td>
+                <td class={{ z: !p.pending }}>{p.pending ? fmt(p.pending) : '–'}</td>
+                <td class={p.failed ? 'f' : 'z'}>{p.failed ? fmt(p.failed) : '–'}</td>
+                <td class={{ z: !p.orphaned }}>{p.orphaned ? fmt(p.orphaned) : '–'}</td>
+              </tr>
+            {:else}
+              <tr><td class="muted" colspan="6">No playlists match.</td></tr>
+            {/each}
+          </tbody>
+          <tfoot>
+            <tr data-library-totals>
+              <td>All playlists</td>
+              <td>{fmt(sum.total)}</td>
+              <td>{fmt(sum.downloaded)}</td>
+              <td class={{ z: !sum.pending }}>{sum.pending ? fmt(sum.pending) : '–'}</td>
+              <td class={sum.failed ? 'f' : 'z'}>{sum.failed ? fmt(sum.failed) : '–'}</td>
+              <td class={{ z: !sum.orphaned }}>{sum.orphaned ? fmt(sum.orphaned) : '–'}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
     {/if}
   </section>
 
@@ -140,9 +188,9 @@
           </ul>
         {/each}
         <div class="buttons">
-          <button data-retry-all onclick={() => retry(retryAllCommands(tracks))} disabled={busy}>Retry all ({failedCount})</button>
+          <button class="btn" data-retry-all onclick={() => retry(retryAllCommands(tracks))} disabled={busy}>Retry all ({failedCount})</button>
           <button
-            class="primary"
+            class="btn primary"
             data-retry-selected
             onclick={() => retry(retryCommands(tracks, selected))}
             disabled={busy || !selected.size}
@@ -155,7 +203,7 @@
       {#if result}
         <div class="notice" data-retry-result>
           <p>{result}</p>
-          <button class="primary" onclick={onSync} disabled={job.running}>Sync now</button>
+          <button class="btn primary" onclick={onSync} disabled={job.running}>Sync now</button>
         </div>
       {/if}
     </section>
@@ -164,36 +212,10 @@
 </main>
 
 <style>
-  main {
-    padding: 24px 32px;
-  }
-  .card {
-    margin-bottom: 16px;
-    background: var(--card);
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    padding: 16px 20px;
-  }
-  table {
-    width: 100%;
-    border-collapse: collapse;
-  }
-  th,
-  td {
-    text-align: right;
-    padding: 6px 8px;
-    border-bottom: 1px solid var(--line);
-  }
-  th:first-child,
-  td:first-child {
-    text-align: left;
-  }
-  th {
-    color: var(--muted);
-    font-weight: normal;
-  }
-  tr:last-child td {
-    border-bottom: none;
+  /* The counts table scrolls inside the window with its header and totals row in view. */
+  .counts {
+    max-height: 60vh;
+    margin-bottom: 14px;
   }
   h3 {
     font-size: 14px;
@@ -245,32 +267,5 @@
   }
   .notice p {
     margin: 0;
-  }
-  button {
-    background: var(--track);
-    color: var(--fg);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 6px 14px;
-    font: inherit;
-    cursor: pointer;
-  }
-  button.primary {
-    background: var(--accent);
-    color: var(--on-accent);
-    border-color: var(--accent);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.12),
-      0 1px 2px rgba(0, 0, 0, 0.3);
-  }
-  button:disabled {
-    opacity: 0.5;
-    cursor: default;
-  }
-  .muted {
-    color: var(--muted);
-  }
-  .bad {
-    color: var(--bad);
   }
 </style>
