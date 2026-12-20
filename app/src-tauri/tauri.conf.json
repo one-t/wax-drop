@@ -36,5 +36,13 @@
     "resources": {
       "../../dist/auto-dj/": "engine/"
     }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDE0ODhBQzc0OTlBMjQxRjQKUldUMFFhS1pkS3lJRkorR01sZFNQTU1Gb254UHF1Q2Y1bjRlTk9oZDJvRWFQbExVdWx0eFJYQmgK",
+      "endpoints": [
+        "https://github.com/one-t/wax-drop/releases/latest/download/latest.json"
+      ]
+    }
   }
 }
