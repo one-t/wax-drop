@@ -1,0 +1,100 @@
+<!doctype html>
+<!--
+  Source of the pictures in ../how-to-open.md: redrawn copies of the macOS and Windows warning
+  windows, with the button to click circled. Re-render with `python packaging/guide.py pictures`.
+  Each picture is the element whose id is in the URL fragment (CSS :target shows only that one).
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 13px/1.4 -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif; }
+  .shot { display: none; width: 100vw; height: 100vh; align-items: center; justify-content: center; }
+  .shot:target { display: flex; }
+  .mac { background: linear-gradient(135deg, #5b7fb5, #8f6fb3); }
+  .win { background: #1f5fa8; }
+  .click { outline: 3px solid #e0262f; outline-offset: 3px; border-radius: 8px; position: relative; }
+  .click:after { content: "Click here"; position: absolute; left: 50%; top: calc(100% + 10px); transform: translateX(-50%);
+    background: #e0262f; color: #fff; font: 600 12px/1 -apple-system, "Segoe UI", Arial, sans-serif; padding: 5px 8px; border-radius: 6px; white-space: nowrap; }
+
+  /* macOS alert */
+  .alert { width: 260px; background: #ececec; border-radius: 12px; padding: 20px 16px 16px; text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,.4); color: #1d1d1f; }
+  .alert img { width: 64px; height: 64px; }
+  .alert h1 { font-size: 13px; margin: 10px 0 6px; }
+  .alert p { font-size: 11px; margin: 0 0 14px; }
+  .alert .b { display: block; width: 100%; padding: 5px; margin-top: 7px; border-radius: 6px; background: #fff; border: 1px solid #cfcfcf; font-size: 13px; }
+  .alert .b.default { background: #2a7cf6; border-color: #2a7cf6; color: #fff; }
+
+  /* macOS System Settings */
+  .settings { width: 640px; background: #f5f5f5; border-radius: 12px; box-shadow: 0 20px 50px rgba(0,0,0,.4); overflow: hidden; display: flex; color: #1d1d1f; }
+  .side { width: 180px; background: #e4e4e6; padding: 40px 10px 10px; font-size: 12px; }
+  .side div { padding: 4px 8px; border-radius: 6px; }
+  .side .on { background: #2a7cf6; color: #fff; }
+  .pane { flex: 1; padding: 16px 22px 26px; }
+  .pane h2 { font-size: 15px; margin: 0 0 14px; }
+  .pane h3 { font-size: 12px; margin: 16px 0 6px; }
+  .group { background: #fff; border-radius: 8px; padding: 10px 12px; font-size: 12px; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .row + .row { border-top: 1px solid #e5e5e5; margin-top: 8px; padding-top: 8px; }
+  .mb { background: #fff; border: 1px solid #cfcfcf; border-radius: 6px; padding: 3px 10px; white-space: nowrap; }
+
+  /* Windows SmartScreen */
+  .ss { width: 560px; height: 390px; background: #2b66c4; color: #fff; padding: 28px 32px; position: relative; box-shadow: 0 20px 50px rgba(0,0,0,.4); font-family: "Segoe UI", Arial, sans-serif; }
+  .ss h1 { font-weight: 300; font-size: 28px; margin: 0 0 18px; }
+  .ss p { font-size: 14px; margin: 0 0 14px; }
+  .ss .link { text-decoration: underline; display: inline-block; padding: 2px 4px; }
+  .ss .info { font-size: 14px; line-height: 1.8; }
+  .ss .buttons { position: absolute; right: 24px; bottom: 22px; display: flex; gap: 10px; }
+  .ss .wb { border: 2px solid #fff; padding: 6px 22px; font-size: 14px; }
+</style>
+</head>
+<body>
+
+<div id="mac-not-opened" class="shot mac">
+  <div class="alert">
+    <img src="../../../site/icon-256.png" alt="">
+    <h1>“Wax Drop” Not Opened</h1>
+    <p>Apple could not verify “Wax Drop” is free of malware that may harm your Mac or compromise your privacy.</p>
+    <span class="b default click">Done</span>
+    <span class="b">Move to Trash</span>
+  </div>
+</div>
+
+<div id="mac-open-anyway" class="shot mac">
+  <div class="settings">
+    <div class="side">
+      <div>General</div><div>Appearance</div><div>Accessibility</div><div>Control Center</div>
+      <div>Desktop &amp; Dock</div><div>Displays</div><div class="on">Privacy &amp; Security</div><div>Notifications</div>
+    </div>
+    <div class="pane">
+      <h2>Privacy &amp; Security</h2>
+      <h3>Security</h3>
+      <div class="group">
+        <div class="row"><span>Allow applications from</span><span class="mb">App Store &amp; Known Developers</span></div>
+        <div class="row"><span>“Wax Drop” was blocked to protect your Mac.</span><span class="mb click">Open Anyway</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="win-more-info" class="shot win">
+  <div class="ss">
+    <h1>Windows protected your PC</h1>
+    <p>Microsoft Defender SmartScreen prevented an unrecognized app from starting. Running this app might put your PC at risk.</p>
+    <span class="link click">More info</span>
+    <div class="buttons"><span class="wb">Don't run</span></div>
+  </div>
+</div>
+
+<div id="win-run-anyway" class="shot win">
+  <div class="ss">
+    <h1>Windows protected your PC</h1>
+    <p>Microsoft Defender SmartScreen prevented an unrecognized app from starting. Running this app might put your PC at risk.</p>
+    <div class="info">App: Wax.Drop_x64-setup.exe<br>Publisher: Unknown publisher</div>
+    <div class="buttons"><span class="wb click">Run anyway</span><span class="wb">Don't run</span></div>
+  </div>
+</div>
+
+</body>
+</html>
