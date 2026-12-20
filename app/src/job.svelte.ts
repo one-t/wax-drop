@@ -32,6 +32,18 @@ export async function startRedownload(videoId: string, playlistUrl: string): Pro
   }
 }
 
+/** Deletes the selected orphaned files (Prune screen, task 6.7); `args` from `pruneArgs`. */
+export async function startPrune(args: string[]): Promise<void> {
+  if (job.running) return
+  startView(job, 'prune')
+  try {
+    await invoke('job_start', { args })
+  } catch (e) {
+    job.running = false
+    job.startError = String(e) === 'another job is running' ? 'Another job is running. Try again when it has finished.' : String(e)
+  }
+}
+
 /** Asks the running job to stop: no new downloads start, running ones stop. */
 export async function cancelJob(): Promise<void> {
   if (await invoke<boolean>('job_cancel')) job.cancelling = true
