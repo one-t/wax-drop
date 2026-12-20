@@ -40,18 +40,13 @@ h2 {
 /* Shared components (task 6.10, design/list-redesign.html). Screens use these classes; a screen's
    own <style> only adds layout that belongs to that screen. */
 
-/* Screen frame: title row at the top, content below; `.page.fill` keeps the page to the window
-   height so its `.scroll` list scrolls inside the window. */
+/* Screen frame: title row at the top, content below. */
 .page {
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   min-height: 100%;
   padding: 0 26px 22px;
-}
-.page.fill {
-  height: 100%;
-  min-height: 0;
 }
 .top {
   display: flex;

@@ -52,16 +52,20 @@
     paths: Record<string, string>
   }
 
-  // The engine check only shows when something is wrong; tool versions are on Settings.
+  // The engine check below the list (tasks 4.1, 5.3).
+  let raw = $state('')
   let doctor = $state<Doctor | null>(null)
   let error = $state('')
 
   invoke<string>('engine_doctor')
-    .then((out) => (doctor = JSON.parse(out)))
+    .then((out) => {
+      raw = out
+      doctor = JSON.parse(out)
+    })
     .catch((e) => (error = String(e)))
 </script>
 
-<main class="page fill" data-sync-offer={playlists.length ? (justSetUp ? 'after-setup' : 'ready') : undefined}>
+<main class="page" data-sync-offer={playlists.length ? (justSetUp ? 'after-setup' : 'ready') : undefined}>
   <div class="top">
     <div>
       <h1>Home</h1>
@@ -82,19 +86,6 @@
     <section class="card" data-doctor="error">
       <h2>The sync engine did not answer</h2>
       <pre class="bad">{error}</pre>
-    </section>
-  {:else if doctor && !doctor.ok}
-    <section class="card" data-doctor="missing-tools">
-      <h2>Some tools are missing</h2>
-      <ul class="tools-list">
-        {#each Object.entries(doctor.tools) as [name, tool]}
-          <li>
-            <span class={tool.found ? 'good' : tool.required ? 'bad' : 'muted'}>{tool.found ? 'found' : 'missing'}</span>
-            {name}
-            {#if tool.version}<span class="muted">{tool.version}</span>{/if}
-          </li>
-        {/each}
-      </ul>
     </section>
   {/if}
 
@@ -126,7 +117,7 @@
       </div>
     </div>
 
-    <div class="scroll" data-home-list>
+    <div class="scroll list" data-home-list>
       {#each shown as p (p.url)}
         <div class="row" data-home-row={p.label}>
           <div class="art" style:background={artGradient(p.label)}></div>
@@ -144,11 +135,43 @@
       <p class="muted" data-home-empty>No playlists yet. Add one on the Playlists screen.</p>
     </section>
   {/if}
+
+  <!-- The engine check (tasks 4.1, 5.3) sits below the list; CI's smoke reads it. -->
+  {#if doctor}
+    <section class="card engine" data-doctor={doctor.ok ? 'ok' : 'missing-tools'}>
+      <h2>Engine check</h2>
+      <p class="muted">Settings folder: <code>{doctor.paths.home}</code></p>
+      <ul class="tools-list">
+        {#each Object.entries(doctor.tools) as [name, tool]}
+          <li>
+            <span class={tool.found ? 'good' : tool.required ? 'bad' : 'muted'}>{tool.found ? 'found' : 'missing'}</span>
+            {name}
+            {#if tool.version}<span class="muted">{tool.version}</span>{/if}
+          </li>
+        {/each}
+      </ul>
+      <details open>
+        <summary class="muted">doctor --json</summary>
+        <pre>{raw}</pre>
+      </details>
+    </section>
+  {:else if !error}
+    <p class="muted">Checking the sync engine…</p>
+  {/if}
 </main>
 
 <style>
   .order {
     margin-left: auto;
+  }
+  /* The list fills the window below the stats and scrolls inside it; the engine check is below. */
+  .list {
+    flex: none;
+    height: calc(100vh - 234px);
+    min-height: 200px;
+  }
+  .engine {
+    margin-top: 14px;
   }
   .row {
     display: grid;
