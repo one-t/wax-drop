@@ -135,13 +135,23 @@ jobs:
           hdiutil detach "$mnt"
       - name: The Windows installer installs silently with the engine inside
         if: runner.os == 'Windows'
+        timeout-minutes: 10
+        shell: pwsh
         env:
           AUTO_DJ_HOME: ${{ runner.temp }}/auto-dj-home-nsis
         run: |
-          "staged/Wax.Drop_${VERSION}_x64-setup.exe" /S
-          dir="$LOCALAPPDATA/Wax Drop"
-          ls -la "$dir" "$dir/engine" | head -20
-          "$dir/engine/auto-dj.exe" --version
+          $setup = "staged/Wax.Drop_$($env:VERSION)_x64-setup.exe"
+          $p = Start-Process -FilePath $setup -ArgumentList '/S' -PassThru
+          if (-not $p.WaitForExit(240000)) {
+            Get-Process | Where-Object { $_.Name -match 'wax|setup|nsis' } | Format-Table Name, Id, Path
+            throw "the installer did not finish within 4 minutes"
+          }
+          "installer exit code: $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { throw "installer failed" }
+          $dir = Join-Path $env:LOCALAPPDATA 'Wax Drop'
+          Get-ChildItem $dir | Format-Table Name, Length
+          & (Join-Path $dir 'engine/auto-dj.exe') --version
+          if ($LASTEXITCODE -ne 0) { throw "the installed engine did not run" }
       - uses: actions/upload-artifact@v4
         with:
           name: release-${{ matrix.name }}
