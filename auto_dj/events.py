@@ -30,6 +30,6 @@ class Output:
     def emit(self, type_: str, **fields):
         if not self.events:
             return
-        line = json.dumps({"type": type_, "ts": utc_now(), **fields}, ensure_ascii=False)
+        line = json.dumps({"type": type_, "ts": utc_now(), **fields})  # ASCII: cp1252 pipes (#32)
         with self._lock:
             click.echo(line)
