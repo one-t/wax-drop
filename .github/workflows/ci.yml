@@ -213,8 +213,10 @@ jobs:
           else
             uv run python - <<'PY' | tee login-item.txt
           import winreg
-          k = winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run")
-          print("Run values:", [winreg.EnumValue(k, i)[:2] for i in range(winreg.QueryInfoKey(k)[1])])
+          # The plugin writes HKLM when the app runs elevated (as on CI runners), else HKCU.
+          for root in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+              k = winreg.OpenKey(root, r"Software\Microsoft\Windows\CurrentVersion\Run")
+              print("Run values:", [winreg.EnumValue(k, i)[:2] for i in range(winreg.QueryInfoKey(k)[1])])
           PY
             grep -q -- '--autostart' login-item.txt
           fi
@@ -404,8 +406,10 @@ jobs:
           else
             uv run python - <<'PY' | tee login-item.txt
           import winreg
-          k = winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run")
-          print("Run values:", [winreg.EnumValue(k, i)[:2] for i in range(winreg.QueryInfoKey(k)[1])])
+          # The plugin writes HKLM when the app runs elevated (as on CI runners), else HKCU.
+          for root in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+              k = winreg.OpenKey(root, r"Software\Microsoft\Windows\CurrentVersion\Run")
+              print("Run values:", [winreg.EnumValue(k, i)[:2] for i in range(winreg.QueryInfoKey(k)[1])])
           PY
             if grep -q -- '--autostart' login-item.txt; then echo 'login item still there'; exit 1; fi
           fi
