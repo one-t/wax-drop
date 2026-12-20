@@ -136,6 +136,16 @@ fn make_folder(path: String) -> Result<(), String> {
   std::fs::create_dir_all(&path).map_err(|e| format!("Could not create {}: {e}", path.display()))
 }
 
+/// Track list (task 6.5): opens Finder/Explorer with a downloaded file selected.
+#[tauri::command(async)]
+fn reveal_file(path: String) -> Result<(), String> {
+  let path = PathBuf::from(path);
+  if !path.is_file() {
+    return Err(format!("The file is no longer there: {}", path.display()));
+  }
+  tauri_plugin_opener::reveal_item_in_dir(&path).map_err(|e| format!("Could not show {}: {e}", path.display()))
+}
+
 /// The engine's settings folder (`paths.home` in `doctor --json`; design.md, decision 8). The app
 /// reads it from the engine rather than computing it, once per run.
 fn settings_dir(app: &AppHandle) -> Result<PathBuf, String> {
@@ -409,6 +419,7 @@ pub fn run() {
     app_info,
     pick_folder,
     make_folder,
+    reveal_file,
     job_start,
     job_cancel,
     settings_get,
@@ -423,6 +434,7 @@ pub fn run() {
     app_info,
     pick_folder,
     make_folder,
+    reveal_file,
     job_start,
     job_cancel,
     settings_get,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyJobEvent, newSyncView, remaining, startView, type JobEvent } from './sync'
+import { applyJobEvent, newSyncView, redownloadResult, remaining, startView, type JobEvent } from './sync'
 
 const URL = 'https://www.youtube.com/playlist?list=PLBB231211A4F62143'
 const out = (e: Record<string, unknown>): JobEvent => ({ kind: 'line', stream: 'stdout', line: JSON.stringify(e) })
@@ -102,5 +102,26 @@ describe('sync view', () => {
     expect(v.end).toBeNull()
     expect(v.tracks).toEqual([])
     expect(v.playlists).toBe(2)
+  })
+
+  it('reads the result of a re-download job from its --json output (task 6.5)', () => {
+    const json = JSON.stringify({ video_id: 'a', url: URL, label: 'TF2', ok: true, path: '/m/TF2/a_x.mp3' }, null, 2)
+    const v = newSyncView()
+    startView(v, 'redownload')
+    for (const line of json.split('\n')) applyJobEvent(v, { kind: 'line', stream: 'stdout', line })
+    expect(redownloadResult(v)).toBeNull() // not finished yet
+    applyJobEvent(v, finished())
+    expect(v.command).toBe('redownload')
+    expect(redownloadResult(v)).toMatchObject({ ok: true, path: '/m/TF2/a_x.mp3' })
+  })
+
+  it('a re-download that printed no JSON reports the engine error', () => {
+    const v = newSyncView()
+    startView(v, 'redownload')
+    applyJobEvent(v, { kind: 'line', stream: 'stderr', line: 'Error: aaaaaaaaaaa is not a tracked video.' })
+    applyJobEvent(v, { kind: 'finished', code: 1, cancelled: false, killed: false })
+    expect(redownloadResult(v)).toEqual({ ok: false, message: 'aaaaaaaaaaa is not a tracked video.' })
+    // A sync has no re-download result.
+    expect(redownloadResult(run([finished()]))).toBeNull()
   })
 })

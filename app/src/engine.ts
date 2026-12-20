@@ -74,3 +74,5 @@ export const saveSettings = (settings: AppSettings) => invoke<void>('settings_se
 export const appInfo = () => invoke<AppInfo>('app_info')
 export const pickFolder = (start: string) => invoke<string | null>('pick_folder', { start })
 export const makeFolder = (path: string) => invoke<void>('make_folder', { path })
+/** Opens Finder/Explorer with this downloaded file selected. */
+export const revealFile = (path: string) => invoke<void>('reveal_file', { path })

@@ -120,6 +120,61 @@ function libraryScreen() {
   }
 }
 
+// Track list (task 6.5), after the Library screen. Counts and a search are reported; in the existing
+// library (a downloaded track with a fake video ID and a file) the file is shown in Finder/Explorer
+// and downloaded again, which fails, so CI checks the old file was kept.
+let tr = 'nav'
+
+function tracksScreen() {
+  const error = find('[data-track-error]')
+  if (error) once(`tracks-error:${tr}`, `tracks: ${tr} failed: ${text(error)}`)
+  switch (tr) {
+    case 'nav':
+      if (click('[data-nav="tracks"]')) tr = 'list'
+      break
+    case 'list': {
+      const list = find('[data-track-list]')
+      if (!list || !find('[data-track-count], [data-tracks-empty]')) break
+      note(`tracks: list: ${text(list)}`)
+      tr = find('[data-track="bbbbbbbbbbb"]') ? 'search' : 'done'
+      break
+    }
+    case 'search':
+      if (type('[data-track-search]', 'TITLE CCC')) tr = 'searched'
+      break
+    case 'searched':
+      note(`tracks: search "TITLE CCC": ${text(find('[data-track-list]')!)}`)
+      type('[data-track-search]', 'bbbb')
+      tr = 'reveal'
+      break
+    case 'reveal':
+      if (click('[data-track="bbbbbbbbbbb"] [data-reveal]')) tr = 'reveal-wait'
+      break
+    case 'reveal-wait': {
+      const shown = find('[data-revealed]')
+      if (shown || error) {
+        if (shown) note(`tracks: revealed: ${text(shown)}`)
+        tr = 'redownload'
+      }
+      break
+    }
+    case 'redownload':
+      // Disabled while another job (the smoke's dry-run sync) runs; tried again every tick.
+      if (click('[data-track="bbbbbbbbbbb"] [data-redownload]')) tr = 'redownload-wait'
+      break
+    case 'redownload-wait': {
+      const result = find('[data-redownload-result]')
+      if (result) {
+        note(`tracks: redownload: ${text(result)}`)
+        tr = 'done'
+      } else if (error) {
+        tr = 'done' // could not start; noted above, CI's grep then fails
+      }
+      break
+    }
+  }
+}
+
 // Playlists screen (task 6.2), after setup. New user (TF2 added in setup): an invalid link and the
 // already-added playlist are refused, then TF2 is renamed and limited to 5 videos. Existing
 // library ("Existing TF2"): the playlist is removed after the confirmation. Then the Sync screen
@@ -129,6 +184,7 @@ const add = '[data-add-section] '
 
 function playlistsScreen() {
   if (lib !== 'done') return libraryScreen()
+  if (tr !== 'done') return tracksScreen()
   const error = find(add + '[data-playlist-error]')
   const rowError = find('[data-row-error]')
   if (rowError) once(`row-error:${pl}`, `playlists: ${pl} failed: ${text(rowError)}`)
