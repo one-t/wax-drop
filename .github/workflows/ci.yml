@@ -105,10 +105,26 @@ jobs:
         env:
           WAX_DROP_SMOKE: "1"
           AUTO_DJ_HOME: ${{ runner.temp }}/auto-dj-home
+          AUTO_DJ_TOOLS_DIR: ${{ runner.temp }}/managed-tools
         run: |
           npx tauri dev 2>&1 | tee tauri-dev.log
           sed -n '/WAX_DROP_SMOKE_BEGIN/,/WAX_DROP_SMOKE_END/p' tauri-dev.log > smoke.txt
           cat smoke.txt
+          # First-run setup, new user (task 6.1): src/smoke.ts walks through every screen.
+          grep 'WAX_DROP_TRAY: setup:' tauri-dev.log
+          grep -q 'setup: step welcome: .*Open Anyway.*Run anyway' tauri-dev.log
+          grep -q 'setup: step folder:' tauri-dev.log
+          grep -q 'setup: step djay: .*Add Folder.*wax-drop-smoke-music' tauri-dev.log
+          grep -q 'setup: invalid link refused: Not a YouTube playlist link' tauri-dev.log
+          grep -q 'setup: playlist found: Found Team Fortress 2' tauri-dev.log
+          grep -q 'setup: playlist saved: Added: Team Fortress 2' tauri-dev.log
+          grep -q 'setup: step finish: .*Start Wax Drop when I log in' tauri-dev.log
+          grep -q 'setup: main window (after-setup): .*Sync now' tauri-dev.log
+          grep -qF 'WAX_DROP_SETTINGS: after setup {"daily_sync":true,"sync_hour":3,"launch_at_login":true,"last_scheduled_run":null,"setup_done":true}' tauri-dev.log
+          exe=../dist/auto-dj/auto-dj
+          if [ "$RUNNER_OS" = Windows ]; then exe=../dist/auto-dj/auto-dj.exe; fi
+          "$exe" config show --json > config-after-setup.json
+          uv run python -c "import json, os; c = json.load(open('config-after-setup.json')); assert 'wax-drop-smoke-music' in c['output_dir'] and os.path.isdir(c['output_dir']), c; assert [p['url'] for p in c['playlists']] == ['https://www.youtube.com/playlist?list=PLBB231211A4F62143'], c; print('setup saved:', c['output_dir'], c['playlists'])"
           grep -q 'Engine check' smoke.txt
           grep -q auto-dj-home smoke.txt  # path separators differ on Windows
           grep -q '"yt-dlp"' smoke.txt
@@ -124,10 +140,41 @@ jobs:
           # Settings (task 4.4): a fresh settings folder loads the defaults; the values saved
           # here are in app.json afterwards (the macOS .app step below loads them on restart).
           grep 'WAX_DROP_SETTINGS' tauri-dev.log
-          grep -qF 'WAX_DROP_SETTINGS: loaded {"daily_sync":true,"sync_hour":3,"launch_at_login":true,"last_scheduled_run":null}' tauri-dev.log
-          grep -qF 'WAX_DROP_SETTINGS: saved {"daily_sync":false,"sync_hour":21,"launch_at_login":false,"last_scheduled_run":1766000000}' tauri-dev.log
+          grep -qF 'WAX_DROP_SETTINGS: loaded {"daily_sync":true,"sync_hour":3,"launch_at_login":true,"last_scheduled_run":null,"setup_done":false}' tauri-dev.log
+          grep -qF 'WAX_DROP_SETTINGS: saved {"daily_sync":false,"sync_hour":21,"launch_at_login":false,"last_scheduled_run":1766000000,"setup_done":true}' tauri-dev.log
           cat "$AUTO_DJ_HOME/app.json"
           grep -q '"sync_hour": 21' "$AUTO_DJ_HOME/app.json"
+      - name: tauri dev first run with an existing CLI library and schedule (task 6.1)
+        working-directory: app
+        timeout-minutes: 30
+        env:
+          WAX_DROP_SMOKE: "1"
+          AUTO_DJ_HOME: ${{ runner.temp }}/auto-dj-home-existing
+          AUTO_DJ_TOOLS_DIR: ${{ runner.temp }}/managed-tools
+        run: |
+          exe=../dist/auto-dj/auto-dj
+          if [ "$RUNNER_OS" = Windows ]; then exe=../dist/auto-dj/auto-dj.exe; fi
+          # A library made by the CLI: one playlist, 2 downloaded and 1 failed track, and a daily
+          # schedule at 05:00 (launchd job on macOS, Task Scheduler task on Windows).
+          "$exe" playlist add "https://www.youtube.com/playlist?list=PLBB231211A4F62143" --label "Existing TF2"
+          "$exe" config set output_dir "$RUNNER_TEMP/existing-music"
+          uv run python -c "from auto_dj.db import StateDB; db = StateDB(); u = 'https://www.youtube.com/playlist?list=PLBB231211A4F62143'; [db.upsert_video(v, u, 'Title ' + v, 'Chan') for v in ('aaaaaaaaaaa', 'bbbbbbbbbbb', 'ccccccccccc')]; db.mark_downloaded('aaaaaaaaaaa', u); db.mark_downloaded('bbbbbbbbbbb', u); db.mark_failed('ccccccccccc', u, 'Video unavailable')"
+          uv run auto-dj schedule install --hour 5
+          "$exe" schedule status --json
+          npx tauri dev 2>&1 | tee tauri-dev-existing.log
+          grep 'WAX_DROP_TRAY: setup:' tauri-dev-existing.log
+          grep -q 'setup: step library: .*Existing TF2 2 0 1' tauri-dev-existing.log
+          if grep -q 'setup: step folder\|setup: step playlist' tauri-dev-existing.log; then echo 'folder/playlist steps were not skipped'; exit 1; fi
+          grep -q 'setup: step finish: .*older auto-dj schedule syncs every day at 05:00' tauri-dev-existing.log
+          grep -q 'setup: main window (after-setup): .*Existing TF2' tauri-dev-existing.log
+          # The CLI schedule is gone and the app's daily sync took over its hour.
+          grep -qF 'WAX_DROP_SETTINGS: after setup {"daily_sync":true,"sync_hour":5,"launch_at_login":true,"last_scheduled_run":null,"setup_done":true}' tauri-dev-existing.log
+          "$exe" schedule status --json | tee schedule-after.json
+          grep -q '"installed": false' schedule-after.json
+          if [ "$RUNNER_OS" = macOS ]; then
+            test ! -e ~/Library/LaunchAgents/com.autodj.sync.plist
+            if launchctl list com.autodj.sync; then echo 'launchd job still loaded'; exit 1; fi
+          fi
       - name: Bundled .app carries the engine and shows doctor --json
         if: runner.os == 'macOS'
         working-directory: app
@@ -148,7 +195,7 @@ jobs:
           grep -q 'WAX_DROP_TRAY: second instance: exited with Some(0)' smoke.txt
           grep -q 'WAX_DROP_TRAY: first instance told: true, window shown again: true' smoke.txt
           # Restart with the settings folder the tauri dev run above wrote: its values come back.
-          grep -qF 'WAX_DROP_SETTINGS: loaded {"daily_sync":false,"sync_hour":21,"launch_at_login":false,"last_scheduled_run":1766000000}' smoke.txt
+          grep -qF 'WAX_DROP_SETTINGS: loaded {"daily_sync":false,"sync_hour":21,"launch_at_login":false,"last_scheduled_run":1766000000,"setup_done":true}' smoke.txt
 
   spec:
     name: openspec validate

@@ -1,9 +1,11 @@
 """Scheduler tests with launchctl/schtasks mocked; Windows paths simulated via sys.platform."""
+import json
 from unittest.mock import MagicMock, patch
 
 import pytest
 
-from auto_dj import scheduler
+from auto_dj import cli, scheduler
+from tests.test_cli import run
 
 
 def _ok(stdout=""):
@@ -76,3 +78,25 @@ def test_windows_status_not_installed(paths):
     with patch("sys.platform", "win32"), \
          patch("subprocess.run", return_value=MagicMock(returncode=1, stdout="", stderr="")):
         assert scheduler.schedule_status() is None
+
+
+# ------------------------------------------------------------------ schedule status --json (task 6.1)
+
+
+def _status_json(status):
+    with patch.object(cli, "schedule_status", return_value=status):
+        result = run("schedule", "status", "--json")
+    assert result.exit_code == 0, result.output
+    return json.loads(result.stdout)
+
+
+def test_status_json_not_installed():
+    assert _status_json(None) == {"installed": False, "active": False, "hour": None}
+
+
+def test_status_json_active_with_hour():
+    assert _status_json((True, "05:00")) == {"installed": True, "active": True, "hour": 5}
+
+
+def test_status_json_installed_not_loaded_unknown_hour():
+    assert _status_json((False, "?")) == {"installed": True, "active": False, "hour": None}

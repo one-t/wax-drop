@@ -1097,9 +1097,17 @@ def schedule_remove():
 
 
 @schedule.command("status")
-def show_schedule_status():
+@click.option("--json", "as_json", is_flag=True, help="Print as JSON")
+def show_schedule_status(as_json):
     """Show whether the sync schedule is active."""
     status = schedule_status()
+    if as_json:
+        active, hour = status or (False, "?")
+        _print_json({
+            "installed": status is not None, "active": active,
+            "hour": int(hour[:2]) if hour[:2].isdigit() else None,
+        })
+        return
     if status is None:
         click.echo("No schedule installed. Run 'auto-dj schedule install' to set one up.")
         return

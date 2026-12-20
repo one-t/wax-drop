@@ -249,6 +249,24 @@ YouTube downloads, which the app ensures).
 }
 ```
 
+### `auto-dj schedule status --json`
+
+Whether a schedule from `auto-dj schedule install` exists (launchd job `com.autodj.sync` on
+macOS, Task Scheduler task `auto-dj-sync` on Windows). The app's first-run setup uses it to offer
+replacing that schedule with its own daily sync (`auto-dj schedule remove`). `hour` is `null` when
+none is installed or the hour can't be read.
+
+```
+$ auto-dj schedule status --json
+{
+  "installed": false,
+  "active": false,
+  "hour": null
+}
+```
+
+With a loaded launchd job at 03:00: `{"installed": true, "active": true, "hour": 3}`.
+
 ## Changing settings
 
 Each command validates its input, writes the whole config to a temporary file and swaps it in, so a
