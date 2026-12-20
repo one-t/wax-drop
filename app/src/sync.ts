@@ -78,6 +78,14 @@ export function remaining(v: SyncView): number {
   return Math.max(0, v.pending - finished)
 }
 
+/** The Sync screen's stat cards (task 6.10): tracks done and failed, and how far along the run is. */
+export function trackCounts(v: SyncView): { done: number; failed: number; percent: number } {
+  const done = v.tracks.filter((t) => t.status === 'done').length
+  const failed = v.tracks.filter((t) => t.status === 'failed').length
+  const percent = v.pending ? Math.min(100, Math.round(((done + failed) / v.pending) * 100)) : 0
+  return { done, failed, percent }
+}
+
 /** Clears the view for a new job and marks it running. */
 export function startView(v: SyncView, command = 'sync'): void {
   Object.assign(v, newSyncView(), { command, running: true })

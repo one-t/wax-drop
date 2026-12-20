@@ -26,6 +26,7 @@
   const inPlaylist = $derived(tracks.filter((t) => t.playlist_url === playlist).length)
   const result = $derived(asked && job.command === 'redownload' ? redownloadResult(job) : null)
   const message = (e: unknown) => String(e instanceof Error ? e.message : e)
+  const pillKind: Record<Track['status'], string> = { downloaded: 'done', failed: 'fail', pending: 'rem', orphaned: 'rem' }
 
   appInfo()
     .then((info) => (manager = fileManager(info.os)))
@@ -77,20 +78,25 @@
   }
 </script>
 
-<main>
-  <h1>Tracks</h1>
+<main class="page fill">
+  <div class="top">
+    <div>
+      <h1>Tracks</h1>
+      <div class="sub">Every track of one playlist. Search by title or artist.</div>
+    </div>
+  </div>
 
-  <section class="card" data-track-list>
+  <section class="list" data-track-list>
     {#if loadError}
-      <p class="bad">The sync engine did not answer: {loadError}</p>
+      <p class="card bad">The sync engine did not answer: {loadError}</p>
     {:else if !loaded}
-      <p class="muted">Loading…</p>
+      <p class="card muted">Loading…</p>
     {:else if !playlists.length}
-      <p class="muted" data-tracks-empty>No playlists yet. Add one on the Playlists screen.</p>
+      <p class="card muted" data-tracks-empty>No playlists yet. Add one on the Playlists screen.</p>
     {:else}
-      <div class="controls">
+      <div class="toolbar">
         {#if playlists.length > 1}
-          <select bind:value={playlist} data-track-playlist aria-label="Playlist">
+          <select class="input pick" bind:value={playlist} data-track-playlist aria-label="Playlist">
             {#each playlists as p (p.url)}
               <option value={p.url}>{p.label}</option>
             {/each}
@@ -98,42 +104,46 @@
         {:else}
           <b>{playlists[0].label}</b>
         {/if}
-        <input type="search" placeholder="Search title or artist" bind:value={query} data-track-search />
-        <span class="muted" data-track-count>
-          {query.trim() ? `${shown.length} of ${inPlaylist}` : inPlaylist} track{inPlaylist === 1 ? '' : 's'}
+        <input class="search" type="search" placeholder="Search title or artist…" bind:value={query} data-track-search />
+        <span class="muted count" data-track-count>
+          {query.trim() ? `${shown.length.toLocaleString()} of ${inPlaylist.toLocaleString()}` : inPlaylist.toLocaleString()} track{inPlaylist === 1 ? '' : 's'}
         </span>
       </div>
 
       {#if !inPlaylist}
-        <p class="muted" data-no-tracks>No tracks yet. They show up here after the first sync.</p>
-      {:else if !shown.length}
-        <p class="muted" data-no-match>No track matches "{query.trim()}".</p>
+        <p class="card muted" data-no-tracks>No tracks yet. They show up here after the first sync.</p>
       {:else}
-        <table>
-          <thead>
-            <tr><th>Title</th><th>Artist</th><th>Status</th><th>Downloaded</th><th></th></tr>
-          </thead>
-          <tbody>
-            {#each shown as t (t.video_id)}
-              <tr data-track={t.video_id}>
-                <td>{t.title}</td>
-                <td class="muted">{t.artist}</td>
-                <td class={{ bad: t.status === 'failed' }}>{statusText[t.status]}</td>
-                <td class="muted">{shortDate(t.downloaded_at)}</td>
-                <td class="actions">
-                  {#if t.status === 'downloaded'}
-                    {#if t.path}
-                      <button data-reveal onclick={() => reveal(t)}>Show in {manager}</button>
-                    {:else}
-                      <span class="muted small" title="The MP3 is not in the music folder">File missing</span>
+        <div class="scroll">
+          <table class="data text">
+            <colgroup><col /><col class="c-status" /><col class="c-actions" /></colgroup>
+            <thead>
+              <tr><th>Track</th><th>Status</th><th></th></tr>
+            </thead>
+            <tbody>
+              {#each shown as t (t.video_id)}
+                <tr data-track={t.video_id}>
+                  <td>
+                    <div class="title ellipsis" title={t.title}>{t.title}</div>
+                    <div class="muted small ellipsis">{t.artist}{#if t.downloaded_at}&nbsp;· {shortDate(t.downloaded_at)}{/if}</div>
+                  </td>
+                  <td><span class="pill {pillKind[t.status]}">{statusText[t.status]}</span></td>
+                  <td class="actions">
+                    {#if t.status === 'downloaded'}
+                      {#if t.path}
+                        <button class="btn small" data-reveal onclick={() => reveal(t)}>Show in {manager}</button>
+                      {:else}
+                        <span class="muted small" title="The MP3 is not in the music folder">File missing</span>
+                      {/if}
+                      <button class="btn small" data-redownload onclick={() => redownload(t)} disabled={job.running}>Re-download</button>
                     {/if}
-                    <button data-redownload onclick={() => redownload(t)} disabled={job.running}>Re-download</button>
-                  {/if}
-                </td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
+                  </td>
+                </tr>
+              {:else}
+                <tr><td class="muted" colspan="3" data-no-match>No track matches "{query.trim()}".</td></tr>
+              {/each}
+            </tbody>
+          </table>
+        </div>
       {/if}
     {/if}
     {#if actionError}<p class="bad" data-track-error>{actionError}</p>{/if}
@@ -149,77 +159,45 @@
 </main>
 
 <style>
-  main {
-    padding: 24px 32px;
-  }
-  .card {
-    margin-bottom: 16px;
-    background: var(--card);
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    padding: 16px 20px;
-  }
-  .controls {
-    display: flex;
-    gap: 12px;
-    align-items: center;
-    margin-bottom: 12px;
-  }
-  input,
-  select {
-    background: var(--track);
-    color: var(--fg);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 6px 10px;
-    font: inherit;
-  }
-  input {
+  /* The table fills the window below the toolbar and scrolls inside it. */
+  .list {
     flex: 1;
-    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .list .scroll {
+    min-height: 200px;
+  }
+  .pick {
+    max-width: 260px;
+  }
+  .count {
+    margin-left: auto;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
   }
   table {
-    width: 100%;
-    border-collapse: collapse;
+    table-layout: fixed;
   }
-  th,
-  td {
-    text-align: left;
-    padding: 6px 8px;
-    border-bottom: 1px solid var(--line);
+  .c-status {
+    width: 170px;
   }
-  th {
-    color: var(--muted);
-    font-weight: normal;
+  .c-actions {
+    width: 250px;
   }
-  tr:last-child td {
-    border-bottom: none;
+  .title {
+    font-weight: 600;
   }
-  .actions {
+  td.actions {
     text-align: right;
     white-space: nowrap;
+    vertical-align: middle;
   }
-  button {
-    background: var(--track);
-    color: var(--fg);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 4px 10px;
-    font: inherit;
-    font-size: 13px;
-    cursor: pointer;
+  td:nth-child(2) {
+    vertical-align: middle;
   }
-  button:disabled {
-    opacity: 0.5;
-    cursor: default;
-  }
-  .small {
-    font-size: 12px;
-  }
-  .muted {
-    color: var(--muted);
-  }
-  .bad {
-    color: var(--bad);
+  p {
+    margin: 10px 0 0;
   }
 </style>

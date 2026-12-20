@@ -3,6 +3,7 @@
   // checked with `playlist probe` and its title suggested as the label), edit a playlist's label and
   // track limit, and remove one (its files stay on disk). Every change goes through the engine.
   import { engineDo, engineJson, probePlaylist, type ConfigShow, type Probe } from './engine'
+  import { artGradient } from './lists'
 
   let { onChange }: { onChange?: () => void } = $props()
 
@@ -23,6 +24,10 @@
 
   const message = (e: unknown) => String(e instanceof Error ? e.message : e)
   const limitText = (n: number) => (n ? `newest ${n} videos` : 'all videos')
+
+  // Search in the list (task 6.10).
+  let query = $state('')
+  const rows = $derived(playlists.filter((p) => p.label.toLowerCase().includes(query.trim().toLowerCase())))
 
   /** Empty means 0 (all videos); otherwise a whole number of 0 or more, else null. */
   function parseLimit(text: string | number): number | null {
@@ -151,71 +156,29 @@
   }
 </script>
 
-<main>
-  <h1>Playlists</h1>
-
-  <section class="card" data-playlist-list>
-    {#if loadError}
-      <p class="bad">The sync engine did not answer: {loadError}</p>
-    {:else if !playlists.length}
-      <p class="muted" data-no-playlists>No playlists yet. Add one below.</p>
-    {:else}
-      <ul>
-        {#each playlists as p (p.url)}
-          <li data-playlist-row={p.label}>
-            {#if editing === p.url}
-              <div class="form">
-                <label>Folder name <input data-edit-label bind:value={editLabel} /></label>
-                <label>
-                  Keep only the newest
-                  <input data-edit-limit class="num" bind:value={editLimit} placeholder="all" inputmode="numeric" />
-                  videos
-                </label>
-                <p class="muted small">A new name renames the folder and updates the MP3 tags on the next sync.</p>
-                <div class="buttons">
-                  <button onclick={() => (editing = null)} disabled={busy}>Cancel</button>
-                  <button class="primary" data-save-edit onclick={() => saveEdit(p)} disabled={busy || !editLabel.trim()}>
-                    Save
-                  </button>
-                </div>
-              </div>
-            {:else}
-              <div class="row">
-                <div class="grow">
-                  <b>{p.label}</b>
-                  <span class="muted">· {limitText(p.max_tracks)}</span>
-                  <div class="muted small url">{p.url}</div>
-                </div>
-                <button data-edit onclick={() => startEdit(p)} disabled={busy}>Edit</button>
-                <button data-remove onclick={() => startRemove(p)} disabled={busy}>Remove</button>
-              </div>
-              {#if removing === p.url}
-                <div class="notice" data-remove-confirm>
-                  <p>Stop syncing <b>{p.label}</b>? Its folder and MP3s stay where they are.</p>
-                  <div class="buttons">
-                    <button onclick={() => (removing = null)} disabled={busy}>Keep it</button>
-                    <button class="primary" data-confirm-remove onclick={() => confirmRemove(p)} disabled={busy}>
-                      Remove playlist
-                    </button>
-                  </div>
-                </div>
-              {/if}
-            {/if}
-            {#if rowError && (editing === p.url || removing === p.url)}
-              <p class="bad" data-row-error>{rowError}</p>
-            {/if}
-          </li>
-        {/each}
-      </ul>
+<main class="page fill">
+  <div class="top">
+    <div>
+      <h1>Playlists</h1>
+      <div class="sub">
+        {#if playlists.length}
+          {playlists.length} playlist{playlists.length === 1 ? '' : 's'}. Each one gets its own folder in your music folder.
+        {:else}
+          The YouTube playlists Wax Drop keeps in your music folder.
+        {/if}
+      </div>
+    </div>
+    {#if playlists.length > 1}
+      <input class="search" type="search" placeholder="Find a playlist…" bind:value={query} data-playlist-search />
     {/if}
-  </section>
+  </div>
 
-  <section class="card" data-add-section>
+  <section class="card add" data-add-section>
     <h2>Add a playlist</h2>
-    <p>Paste a link to a public YouTube playlist (in YouTube: Share › Copy link).</p>
-    <div class="row">
+    <p class="muted">Paste a link to a public YouTube playlist (in YouTube: Share › Copy link).</p>
+    <div class="line">
       <input
-        class="grow"
+        class="input grow"
         data-playlist-url
         bind:value={url}
         placeholder="https://www.youtube.com/playlist?list=…"
@@ -225,121 +188,148 @@
           addError = ''
         }}
       />
-      <button data-probe onclick={check} disabled={busy || !url.trim()}>Check</button>
+      <button class="btn" data-probe onclick={check} disabled={busy || !url.trim()}>Check</button>
     </div>
     {#if busy && !probe && !editing && !removing}<p class="muted">Checking with YouTube…</p>{/if}
     {#if addError}<p class="bad" data-playlist-error>{addError}</p>{/if}
     {#if probe?.ok}
       <p data-probe-ok>Found <b>{probe.title}</b> ({probe.count} videos).</p>
-      <label>Folder name <input data-playlist-label bind:value={label} /></label>
-      <label>
-        Keep only the newest
-        <input data-playlist-limit class="num" bind:value={limit} placeholder="all" inputmode="numeric" />
-        videos
-      </label>
-      <button class="primary" data-add-playlist onclick={add} disabled={busy || !label.trim()}>Add playlist</button>
+      <div class="line">
+        <label class="grow">Folder name <input class="input grow" data-playlist-label bind:value={label} /></label>
+        <label>
+          Keep only the newest
+          <input class="input num" data-playlist-limit bind:value={limit} placeholder="all" inputmode="numeric" />
+          videos
+        </label>
+        <button class="btn primary" data-add-playlist onclick={add} disabled={busy || !label.trim()}>Add playlist</button>
+      </div>
     {/if}
     {#if added}<p class="good" data-added>Added {added}. It downloads on the next sync.</p>{/if}
+  </section>
+
+  <section class="scroll" data-playlist-list>
+    {#if loadError}
+      <p class="bad empty">The sync engine did not answer: {loadError}</p>
+    {:else if !playlists.length}
+      <p class="muted empty" data-no-playlists>No playlists yet. Add one above.</p>
+    {:else}
+      {#each rows as p (p.url)}
+        <div class="entry" data-playlist-row={p.label}>
+          {#if editing === p.url}
+            <div class="form">
+              <div class="line">
+                <label class="grow">Folder name <input class="input grow" data-edit-label bind:value={editLabel} /></label>
+                <label>
+                  Keep only the newest
+                  <input class="input num" data-edit-limit bind:value={editLimit} placeholder="all" inputmode="numeric" />
+                  videos
+                </label>
+              </div>
+              <p class="muted small">A new name renames the folder and updates the MP3 tags on the next sync.</p>
+              <div class="buttons">
+                <button class="btn small" onclick={() => (editing = null)} disabled={busy}>Cancel</button>
+                <button class="btn small primary" data-save-edit onclick={() => saveEdit(p)} disabled={busy || !editLabel.trim()}>
+                  Save
+                </button>
+              </div>
+            </div>
+          {:else}
+            <div class="item">
+              <div class="art" style:background={artGradient(p.label)}></div>
+              <div class="grow">
+                <div class="ellipsis"><b>{p.label}</b> <span class="muted">· {limitText(p.max_tracks)}</span></div>
+                <div class="muted small ellipsis">{p.url}</div>
+              </div>
+              <button class="btn small" data-edit onclick={() => startEdit(p)} disabled={busy}>Edit</button>
+              <button class="btn small" data-remove onclick={() => startRemove(p)} disabled={busy}>Remove</button>
+            </div>
+            {#if removing === p.url}
+              <div class="callout" data-remove-confirm>
+                <p>Stop syncing <b>{p.label}</b>? Its folder and MP3s stay where they are.</p>
+                <div class="buttons">
+                  <button class="btn small" onclick={() => (removing = null)} disabled={busy}>Keep it</button>
+                  <button class="btn small primary" data-confirm-remove onclick={() => confirmRemove(p)} disabled={busy}>
+                    Remove playlist
+                  </button>
+                </div>
+              </div>
+            {/if}
+          {/if}
+          {#if rowError && (editing === p.url || removing === p.url)}
+            <p class="bad row-error" data-row-error>{rowError}</p>
+          {/if}
+        </div>
+      {:else}
+        <p class="muted empty">No playlists match.</p>
+      {/each}
+    {/if}
   </section>
 </main>
 
 <style>
-  main {
-    padding: 24px 32px;
+  .add {
+    flex: none;
   }
-  .card {
-    margin-bottom: 16px;
-    background: var(--card);
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    padding: 16px 20px;
+  .add p {
+    margin: 0 0 10px;
   }
-  ul {
-    list-style: none;
-    padding: 0;
-    margin: 0;
-  }
-  li {
-    padding: 10px 0;
-    border-bottom: 1px solid var(--line);
-  }
-  li:last-child {
-    border-bottom: none;
-  }
-  .row {
+  .line {
     display: flex;
-    gap: 8px;
+    gap: 10px;
     align-items: center;
+    flex-wrap: wrap;
   }
-  .grow {
-    flex: 1;
-    min-width: 0;
-  }
-  .url {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .small {
-    font-size: 12px;
-  }
-  .buttons {
-    display: flex;
-    gap: 8px;
-    justify-content: flex-end;
-  }
-  .notice {
-    margin-top: 8px;
-    padding: 8px 12px;
-    border-radius: 8px;
-    background: var(--accent-soft);
-  }
-  .notice p {
-    margin: 0 0 8px;
+  .add .line + p {
+    margin-top: 10px;
   }
   label {
-    display: block;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+  }
+  .num {
+    width: 4.5em;
+  }
+  /* The list fills the rest of the window and scrolls inside it. */
+  [data-playlist-list] {
+    min-height: 200px;
+  }
+  .entry {
+    border-top: 1px solid var(--line);
+  }
+  .entry:first-child {
+    border-top: 0;
+  }
+  .entry .item {
+    border-top: 0;
+  }
+  .art {
+    flex: none;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    position: relative;
+  }
+  /* The record's centre hole. */
+  .art::after {
+    content: '';
+    position: absolute;
+    inset: 12px;
+    border-radius: 50%;
+    background: var(--card);
+  }
+  .form {
+    padding: 12px 16px;
+    background: rgba(255, 255, 255, 0.02);
+  }
+  .form p {
     margin: 8px 0;
   }
-  input {
-    background: var(--bg);
-    color: var(--fg);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 6px 10px;
-    font: inherit;
+  .callout {
+    margin: 0 16px 10px;
   }
-  input.num {
-    width: 4em;
-  }
-  button {
-    background: var(--track);
-    color: var(--fg);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 6px 14px;
-    font: inherit;
-    cursor: pointer;
-  }
-  button.primary {
-    background: var(--accent);
-    color: var(--on-accent);
-    border-color: var(--accent);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.12),
-      0 1px 2px rgba(0, 0, 0, 0.3);
-  }
-  button:disabled {
-    opacity: 0.5;
-    cursor: default;
-  }
-  .muted {
-    color: var(--muted);
-  }
-  .good {
-    color: var(--good);
-  }
-  .bad {
-    color: var(--bad);
+  .row-error {
+    margin: 0 16px 10px;
   }
 </style>

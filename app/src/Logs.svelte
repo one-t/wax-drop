@@ -44,111 +44,112 @@
   })
 </script>
 
-<main>
-  <h1>Logs</h1>
+<main class="page fill">
+  <div class="top">
+    <div>
+      <h1>Logs</h1>
+      <div class="sub">What each sync did, newest last, and every track that failed.</div>
+    </div>
+  </div>
 
-  <section class="card" data-logs>
+  <section class="logs" data-logs>
     {#if loadError}
-      <p class="bad">The sync engine did not answer: {loadError}</p>
+      <p class="card bad">The sync engine did not answer: {loadError}</p>
     {:else if !loaded}
-      <p class="muted">Loading…</p>
+      <p class="card muted">Loading…</p>
     {:else}
-      <label class="filter">
-        <input type="checkbox" bind:checked={errorsOnly} data-errors-only />
-        Errors only
-      </label>
-      {#if job.running && job.command === 'sync'}
-        <span class="muted small" data-logs-live>A sync is running; new lines appear as they come.</span>
-      {/if}
+      <div class="toolbar">
+        <label class="toggle">
+          <input type="checkbox" bind:checked={errorsOnly} data-errors-only />
+          Errors only
+        </label>
+        {#if job.running && job.command === 'sync'}
+          <span class="pill run" data-logs-live>A sync is running; new lines appear as they come.</span>
+        {/if}
+      </div>
 
       {#if !errorsOnly}
-        <h2>Sync log</h2>
-        {#if lines.length}
-          <pre bind:this={syncBox} data-sync-log-lines>{lines.join('\n')}</pre>
-        {:else}
-          <p class="muted" data-sync-log-empty>Nothing yet. Each sync adds its progress here.</p>
-        {/if}
+        <div class="part sync">
+          <h2 class="section-title">Sync log</h2>
+          {#if lines.length}
+            <pre class="scroll" bind:this={syncBox} data-sync-log-lines>{lines.join('\n')}</pre>
+          {:else}
+            <p class="card muted" data-sync-log-empty>Nothing yet. Each sync adds its progress here.</p>
+          {/if}
+        </div>
       {/if}
 
-      <h2>Errors</h2>
-      {#if errors.length}
-        <table data-error-log>
-          <thead>
-            <tr><th>Time</th><th>Track</th><th>Error</th></tr>
-          </thead>
-          <tbody>
-            {#each errors as e, i (i)}
-              <tr data-error-entry>
-                <td class="muted nowrap">{e.time ? entryTime(e.time) : e.track ? 'Now' : ''}</td>
-                <td>{entryTrack(e)}</td>
-                <td class="bad">{e.message}</td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      {:else}
-        <p class="muted" data-error-log-empty>No errors.</p>
-      {/if}
+      <div class="part">
+        <h2 class="section-title">Errors</h2>
+        {#if errors.length}
+          <div class="scroll">
+            <table class="data text" data-error-log>
+              <colgroup><col class="c-time" /><col class="c-track" /><col /></colgroup>
+              <thead>
+                <tr><th>Time</th><th>Track</th><th>Error</th></tr>
+              </thead>
+              <tbody>
+                {#each errors as e, i (i)}
+                  <tr data-error-entry>
+                    <td class="muted nowrap">{e.time ? entryTime(e.time) : e.track ? 'Now' : ''}</td>
+                    <td class="wrap">{entryTrack(e)}</td>
+                    <td class="bad wrap">{e.message}</td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
+        {:else}
+          <p class="card muted" data-error-log-empty>No errors.</p>
+        {/if}
+      </div>
     {/if}
   </section>
 </main>
 
 <style>
-  main {
-    padding: 24px 32px;
+  /* Both logs share the window's height and scroll inside it. */
+  .logs {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
   }
-  .card {
-    margin-bottom: 16px;
-    background: var(--card);
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    padding: 16px 20px;
+  .part {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
   }
-  h2 {
-    font-size: 16px;
-    margin: 16px 0 8px;
+  .part.sync {
+    flex: 1.3;
   }
-  .filter {
-    margin-right: 12px;
-    cursor: pointer;
+  .part .scroll {
+    min-height: 140px;
   }
   pre {
-    font-family: monospace;
+    font-family: ui-monospace, Menlo, Consolas, monospace;
     white-space: pre-wrap;
     word-break: break-all;
     font-size: 12px;
-    max-height: 360px;
-    overflow: auto;
+    line-height: 1.5;
     margin: 0;
+    padding: 12px 16px;
   }
   table {
-    width: 100%;
-    border-collapse: collapse;
+    table-layout: fixed;
   }
-  th,
-  td {
-    text-align: left;
-    padding: 6px 8px;
-    border-bottom: 1px solid var(--line);
-    vertical-align: top;
+  .c-time {
+    width: 150px;
   }
-  th {
-    color: var(--muted);
-    font-weight: normal;
-  }
-  tr:last-child td {
-    border-bottom: none;
+  .c-track {
+    width: 34%;
   }
   .nowrap {
     white-space: nowrap;
   }
-  .small {
-    font-size: 12px;
-  }
-  .muted {
-    color: var(--muted);
-  }
-  .bad {
-    color: var(--bad);
+  .wrap {
+    overflow-wrap: anywhere;
   }
 </style>
