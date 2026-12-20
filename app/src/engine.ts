@@ -76,3 +76,5 @@ export const pickFolder = (start: string) => invoke<string | null>('pick_folder'
 export const makeFolder = (path: string) => invoke<void>('make_folder', { path })
 /** Opens Finder/Explorer with this downloaded file selected. */
 export const revealFile = (path: string) => invoke<void>('reveal_file', { path })
+/** Opens the "How to open" steps (download page) in the browser; first-run's unsigned-app note (#19). */
+export const openGuide = () => invoke<void>('open_guide')

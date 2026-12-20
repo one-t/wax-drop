@@ -187,7 +187,10 @@ jobs:
           uv run python -c "import json; d = json.load(open('doctor-app-tools.json')); bad = {n: t['path'] for n, t in d['tools'].items() if 'app-tools' not in (t['path'] or '')}; assert d['ok'] and not bad, bad; print('every tool comes from the folder the app filled')"
           # First-run setup, new user (task 6.1): src/smoke.ts walks through every screen.
           grep 'WAX_DROP_TRAY: setup:' tauri-dev.log
-          grep -q 'setup: step welcome: .*Open Anyway.*Run anyway' tauri-dev.log
+          # Welcome step: one line about the unsigned-app warning with a guide link, no steps (#19).
+          grep -q "setup: step welcome: .*If your Mac or PC warned you about this app, that's expected; see the guide" tauri-dev.log
+          grep -q 'setup: guide link shown: guide' tauri-dev.log
+          if grep -q 'setup: step welcome: .*Open Anyway' tauri-dev.log; then echo 'welcome step still lists the steps'; exit 1; fi
           grep -q 'setup: step folder:' tauri-dev.log
           grep -q 'setup: step djay: .*Add Folder.*wax-drop-smoke-music' tauri-dev.log
           grep -q 'setup: invalid link refused: Not a YouTube playlist link' tauri-dev.log

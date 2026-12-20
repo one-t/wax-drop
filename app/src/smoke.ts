@@ -462,6 +462,8 @@ function syncScreen() {
   if (!card) return
   const step = card.dataset.setupStep ?? ''
   once(`step:${step}`, `step ${step}: ${text(card)}`)
+  const guide = find('[data-open-guide]')
+  if (guide) once('guide', `guide link shown: ${text(guide)}`)
   switch (step) {
     case 'folder':
       if (!seen.has('folder-typed')) {

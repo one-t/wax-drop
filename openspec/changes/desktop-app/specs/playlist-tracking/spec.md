@@ -35,11 +35,11 @@ The state database SHALL keep the error message of each track's most recent fail
 - **THEN** its last error was `HTTP Error 403` while failed and is empty after the download
 
 ### Requirement: Re-download a track
-`auto-dj redownload VIDEO_ID [--playlist URL]` SHALL mark a downloaded track `pending` so the next sync downloads it again. The existing file SHALL be replaced only when the new download succeeds.
+`auto-dj redownload VIDEO_ID [--playlist URL]` SHALL download the track again right away, as one job that holds the run lock like a sync. The existing file SHALL be replaced only when the new download succeeds.
 
 #### Scenario: Re-download fails
-- **WHEN** a re-download is requested and the next download attempt fails
-- **THEN** the previous MP3 is still on disk and the track is `failed`
+- **WHEN** a re-download of a downloaded track fails
+- **THEN** the previous MP3 is still on disk, the track stays `downloaded` and its last error is recorded
 
 ### Requirement: Prune selected tracks
 `auto-dj prune --ids ID[,ID...]` SHALL delete only the files of the given orphaned tracks and forget them in the state database; IDs that are not orphaned SHALL be skipped and reported. `auto-dj prune --list --json` SHALL list orphaned tracks without deleting anything.

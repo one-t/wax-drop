@@ -76,7 +76,7 @@ The code is public at `one-t/wax-drop` (MIT). On a `v*` tag, a workflow builds o
 - Version number from the tag, shown in Settings.
 
 ### 11. "How to open" guide
-One Markdown source (`app/docs/how-to-open.md`, macOS 15+ and Windows 11 sections with screenshots) is linked from the release notes, attached to each release as a PDF, and bundled into the first-run screen, so it is written once.
+One Markdown source (`app/docs/how-to-open.md`, macOS 15+ and Windows 11 sections with screenshots) is linked from the release notes and the download page, and attached to each release as a PDF, so it is written once. The download page shows the same steps next to its buttons, because people meet the warning before the app can help. The first-run screen only says, in one line, that the warning is expected and links to those steps (decided in #19: steps shown inside the app came too late to help).
 
 ### 12. Naming
 The app is **Wax Drop**, branded with the wax-seal icon (`design/icon/`) and the style in `design/style.md`; a separate monochrome glyph is used for the tray because the seal does not read below 32 px. The name appears in the window title, tray, installers `Wax Drop_<version>_<arch>.dmg|.exe`, bundle identifier `com.one-t.waxdrop`). The engine, CLI command and settings folder stay `auto-dj`, so existing scripts, the CLI and the migration path are unaffected. "Crate Feed" was rejected because cratefeed.com is a live crate-digging app; Tubecrate, Digger, Siphon and Backspin are also taken in this niche.
