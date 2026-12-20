@@ -121,10 +121,15 @@ jobs:
           grep -q 'setup: step finish: .*Start Wax Drop when I log in' tauri-dev.log
           grep -q 'setup: main window (after-setup): .*Sync now' tauri-dev.log
           grep -qF 'WAX_DROP_SETTINGS: after setup {"daily_sync":true,"sync_hour":3,"launch_at_login":true,"last_scheduled_run":null,"setup_done":true}' tauri-dev.log
+          # Playlists screen (task 6.2): invalid link and duplicate refused, then rename + limit.
+          grep -q 'playlists: list: Team Fortress 2' tauri-dev.log
+          grep -q 'playlists: invalid link refused: Not a YouTube playlist link' tauri-dev.log
+          grep -q 'playlists: duplicate refused: That playlist is already added' tauri-dev.log
+          grep -q 'playlists: edited: TF2 Smoke .*newest 5 videos' tauri-dev.log
           exe=../dist/auto-dj/auto-dj
           if [ "$RUNNER_OS" = Windows ]; then exe=../dist/auto-dj/auto-dj.exe; fi
           "$exe" config show --json > config-after-setup.json
-          uv run python -c "import json, os; c = json.load(open('config-after-setup.json')); assert 'wax-drop-smoke-music' in c['output_dir'] and os.path.isdir(c['output_dir']), c; assert [p['url'] for p in c['playlists']] == ['https://www.youtube.com/playlist?list=PLBB231211A4F62143'], c; print('setup saved:', c['output_dir'], c['playlists'])"
+          uv run python -c "import json, os; c = json.load(open('config-after-setup.json')); assert 'wax-drop-smoke-music' in c['output_dir'] and os.path.isdir(c['output_dir']), c; assert [(p['url'], p['label'], p['max_tracks']) for p in c['playlists']] == [('https://www.youtube.com/playlist?list=PLBB231211A4F62143', 'TF2 Smoke', 5)], c; print('setup + playlists saved:', c['output_dir'], c['playlists'])"
           grep -q 'Engine check' smoke.txt
           grep -q auto-dj-home smoke.txt  # path separators differ on Windows
           grep -q '"yt-dlp"' smoke.txt
@@ -144,7 +149,7 @@ jobs:
           grep -qF 'WAX_DROP_SETTINGS: saved {"daily_sync":false,"sync_hour":21,"launch_at_login":false,"last_scheduled_run":1766000000,"setup_done":true}' tauri-dev.log
           cat "$AUTO_DJ_HOME/app.json"
           grep -q '"sync_hour": 21' "$AUTO_DJ_HOME/app.json"
-      - name: tauri dev first run with an existing CLI library and schedule (task 6.1)
+      - name: tauri dev first run with an existing CLI library and schedule (tasks 6.1, 6.2)
         working-directory: app
         timeout-minutes: 30
         env:
@@ -160,6 +165,8 @@ jobs:
           "$exe" config set output_dir "$RUNNER_TEMP/existing-music"
           uv run python -c "from auto_dj.db import StateDB; db = StateDB(); u = 'https://www.youtube.com/playlist?list=PLBB231211A4F62143'; [db.upsert_video(v, u, 'Title ' + v, 'Chan') for v in ('aaaaaaaaaaa', 'bbbbbbbbbbb', 'ccccccccccc')]; db.mark_downloaded('aaaaaaaaaaa', u); db.mark_downloaded('bbbbbbbbbbb', u); db.mark_failed('ccccccccccc', u, 'Video unavailable')"
           uv run auto-dj schedule install --hour 5
+          mkdir -p "$RUNNER_TEMP/existing-music/Existing TF2"
+          echo mp3 > "$RUNNER_TEMP/existing-music/Existing TF2/Title aaaaaaaaaaa.mp3"
           "$exe" schedule status --json
           npx tauri dev 2>&1 | tee tauri-dev-existing.log
           grep 'WAX_DROP_TRAY: setup:' tauri-dev-existing.log
@@ -167,6 +174,13 @@ jobs:
           if grep -q 'setup: step folder\|setup: step playlist' tauri-dev-existing.log; then echo 'folder/playlist steps were not skipped'; exit 1; fi
           grep -q 'setup: step finish: .*older auto-dj schedule syncs every day at 05:00' tauri-dev-existing.log
           grep -q 'setup: main window (after-setup): .*Existing TF2' tauri-dev-existing.log
+          # Playlists screen (task 6.2): removing asks first, then the playlist is gone from the
+          # config and its folder and MP3 stay on disk.
+          grep -q 'playlists: remove asks: Stop syncing Existing TF2? Its folder and MP3s stay' tauri-dev-existing.log
+          grep -q 'playlists: removed: No playlists yet' tauri-dev-existing.log
+          "$exe" config show --json > config-after-remove.json
+          uv run python -c "import json; c = json.load(open('config-after-remove.json')); assert c['playlists'] == [], c; print('playlist removed from config')"
+          test -f "$RUNNER_TEMP/existing-music/Existing TF2/Title aaaaaaaaaaa.mp3"
           # The CLI schedule is gone and the app's daily sync took over its hour.
           grep -qF 'WAX_DROP_SETTINGS: after setup {"daily_sync":true,"sync_hour":5,"launch_at_login":true,"last_scheduled_run":null,"setup_done":true}' tauri-dev-existing.log
           "$exe" schedule status --json | tee schedule-after.json

@@ -76,9 +76,99 @@ function playlistStep() {
   }
 }
 
+// Playlists screen (task 6.2), after setup. New user (TF2 added in setup): an invalid link and the
+// already-added playlist are refused, then TF2 is renamed and limited to 5 videos. Existing
+// library ("Existing TF2"): the playlist is removed after the confirmation. Sets __waxSmokeDone,
+// which the Rust side waits for before its final report.
+let pl = 'nav'
+const add = '[data-add-section] '
+
+function playlistsScreen() {
+  const error = find(add + '[data-playlist-error]')
+  const rowError = find('[data-row-error]')
+  if (rowError) once(`row-error:${pl}`, `playlists: ${pl} failed: ${text(rowError)}`)
+  switch (pl) {
+    case 'nav':
+      if (click('[data-nav="playlists"]')) pl = 'list'
+      break
+    case 'list': {
+      const list = find('[data-playlist-list]')
+      if (!list || !find('[data-playlist-row]')) break
+      note(`playlists: list: ${text(list)}`)
+      pl = find('[data-playlist-row="Existing TF2"]') ? 'remove' : 'bad-type'
+      break
+    }
+    case 'bad-type':
+      if (type(add + '[data-playlist-url]', BAD_URL)) pl = 'bad-check'
+      break
+    case 'bad-check':
+      if (click(add + '[data-probe]')) pl = 'bad-wait'
+      break
+    case 'bad-wait':
+      if (error) {
+        note(`playlists: invalid link refused: ${text(error)}`)
+        type(add + '[data-playlist-url]', PLAYLIST)
+        pl = 'dup-check'
+      }
+      break
+    case 'dup-check':
+      if (click(add + '[data-probe]')) pl = 'dup-wait'
+      break
+    case 'dup-wait':
+      if (error) {
+        note(`playlists: duplicate refused: ${text(error)}`)
+        pl = 'edit'
+      } else if (find(add + '[data-probe-ok]')) {
+        once('dup-accepted', `playlists: duplicate was NOT refused: ${text(find(add + '[data-probe-ok]')!)}`)
+      }
+      break
+    case 'edit':
+      if (click('[data-playlist-row] [data-edit]')) pl = 'edit-form'
+      break
+    case 'edit-form':
+      if (type('[data-edit-label]', 'TF2 Smoke') && type('[data-edit-limit]', '5') && click('[data-save-edit]'))
+        pl = 'edit-wait'
+      break
+    case 'edit-wait': {
+      const row = find('[data-playlist-row="TF2 Smoke"]')
+      if (row) {
+        note(`playlists: edited: ${text(row)}`)
+        pl = 'done'
+      }
+      break
+    }
+    case 'remove':
+      if (click('[data-playlist-row="Existing TF2"] [data-remove]')) pl = 'confirm'
+      break
+    case 'confirm': {
+      const ask = find('[data-remove-confirm]')
+      if (ask) {
+        note(`playlists: remove asks: ${text(ask)}`)
+        if (click('[data-confirm-remove]')) pl = 'remove-wait'
+      }
+      break
+    }
+    case 'remove-wait': {
+      const empty = find('[data-no-playlists]')
+      if (empty) {
+        note(`playlists: removed: ${text(empty)}`)
+        pl = 'done'
+      }
+      break
+    }
+    case 'done':
+      if (click('[data-nav="home"]')) {
+        pl = 'finished'
+        ;(window as unknown as { __waxSmokeDone: boolean }).__waxSmokeDone = true
+      }
+      break
+  }
+}
+
 ;(window as unknown as { __waxSmoke: (music: string) => void }).__waxSmoke = (music: string) => {
   const offer = find('[data-sync-offer]')
   if (offer) once('offer', `main window (${offer.getAttribute('data-sync-offer')}): ${text(offer)}`)
+  if (seen.has('offer') && find('[data-nav]')) return playlistsScreen()
   const card = document.querySelector<HTMLElement>('[data-setup-step]')
   if (!card) return
   const step = card.dataset.setupStep ?? ''

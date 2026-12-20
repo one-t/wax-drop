@@ -357,8 +357,9 @@ fn start_smoke(app: &AppHandle) {
           );
         }
         let _ = window.eval(&drive_setup);
+        // Dev builds also wait for src/smoke.ts to finish its screens (__waxSmokeDone).
         let _ = window.eval(
-          "if (document.querySelector('[data-job-finished]')) \
+          "if (document.querySelector('[data-job-finished]') && (!window.__waxSmoke || window.__waxSmokeDone)) \
              window.__TAURI_INTERNALS__.invoke('smoke_report', { text: document.body.innerText }); \
            else if (document.querySelector('[data-doctor]') && !window.__smokeJob) { \
              window.__smokeJob = true; \
