@@ -1,0 +1,96 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Wax Drop: list redesign</title><style>
+*{box-sizing:border-box}
+:root{--bg:#1d2125;--chrome:#171a1d;--side:#181b1f;--card:#23282d;--line:#323940;--fg:#e8e4df;--muted:#959ba3;--accent:#8e1b24;--on-accent:#f7e9e6;--accent-soft:rgba(176,46,58,.2);--accent-ink:#f08d95;--track:#2d3339;--good:#7cc69b;--good-soft:rgba(124,198,155,.13);--bad:#f08d95;--bad-soft:rgba(240,141,149,.12);--display:"Iowan Old Style","Palatino Linotype",Georgia,serif;--ui:-apple-system,"Segoe UI",Inter,sans-serif}
+body{margin:0;color-scheme:dark;background:#101214;font-family:var(--ui);color:var(--fg);font-size:14px;padding:24px}
+.win{max-width:1180px;margin:auto;border-radius:12px;overflow:hidden;background:var(--bg);box-shadow:0 20px 60px rgba(0,0,0,.5);border:1px solid var(--line)}
+.titlebar{height:36px;display:flex;align-items:center;gap:8px;padding:0 14px;background:var(--chrome);border-bottom:1px solid var(--line)}
+.dot{width:12px;height:12px;border-radius:50%}
+.body{display:grid;grid-template-columns:196px 1fr;height:760px}
+nav{background:var(--side);border-right:1px solid var(--line);padding:14px 10px;display:flex;flex-direction:column;gap:2px}
+.brand{font-family:var(--display);font-size:18px;font-weight:600;padding:4px 10px 16px}
+nav a{display:flex;justify-content:space-between;padding:8px 10px;border-radius:8px;color:var(--fg);text-decoration:none;cursor:pointer}
+nav a.on{background:var(--accent-soft);color:var(--accent-ink);font-weight:600}
+nav .badge{background:var(--bad-soft);color:var(--bad);border-radius:99px;font-size:11px;padding:1px 7px}
+nav .spacer{flex:1} nav .foot{font-size:11px;color:var(--muted);padding:8px 10px;line-height:1.6}
+main{display:flex;flex-direction:column;min-height:0}
+.top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;padding:22px 26px 14px}
+.top h2{margin:0;font-family:var(--display);font-size:26px;font-weight:600}
+.sub{color:var(--muted);font-size:13px;margin-top:4px}
+.btn{border:0;border-radius:8px;padding:9px 16px;font:inherit;font-weight:600;cursor:pointer}
+.btn.primary{background:var(--accent);color:var(--on-accent);box-shadow:inset 0 1px 0 rgba(255,255,255,.15),0 3px 10px rgba(0,0,0,.4)}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;padding:0 26px 14px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.stat .n{font-family:var(--display);font-size:24px;font-weight:700} .stat .l{font-size:12px;color:var(--muted)}
+.stat.good .n{color:var(--good)} .stat.bad .n{color:var(--bad)}
+.tools{display:flex;gap:10px;align-items:center;padding:0 26px 12px}
+.search{flex:1;max-width:320px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit}
+.seg{display:flex;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:2px}
+.seg button{background:none;border:0;color:var(--muted);font:inherit;font-size:13px;padding:6px 12px;border-radius:6px;cursor:pointer}
+.seg button.on{background:var(--track);color:var(--fg)}
+.scroll{flex:1;overflow:auto;margin:0 26px 22px;background:var(--card);border:1px solid var(--line);border-radius:12px}
+.row{display:grid;grid-template-columns:36px minmax(0,1fr) 220px 110px 92px;gap:14px;align-items:center;padding:7px 16px;border-top:1px solid var(--line)}
+.row:first-child{border-top:0} .row:hover{background:rgba(255,255,255,.025)}
+.art{width:32px;height:32px;border-radius:50%;position:relative}
+.art::after{content:"";position:absolute;inset:12px;border-radius:50%;background:var(--card)}
+.name{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meta{font-size:12px;color:var(--muted)}
+.bar{height:6px;background:var(--track);border-radius:99px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--good);border-radius:99px;opacity:.85}
+.bar.part i{background:linear-gradient(90deg,var(--good),var(--good))}
+.count{text-align:right;font-variant-numeric:tabular-nums;color:var(--muted);font-size:13px}
+.count b{color:var(--fg);font-weight:600}
+.pill{justify-self:end;font-size:12px;padding:3px 9px;border-radius:99px;white-space:nowrap}
+.pill.done{background:var(--good-soft);color:var(--good)} .pill.fail{background:var(--bad-soft);color:var(--bad)} .pill.rem{background:var(--track);color:var(--muted)}
+/* library table */
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th{position:sticky;top:0;background:var(--card);text-align:right;font-weight:500;font-size:12px;color:var(--muted);padding:10px 16px;border-bottom:1px solid var(--line);cursor:pointer;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th.sorted{color:var(--fg)} th.sorted::after{content:" ↓"}
+td{padding:8px 16px;border-top:1px solid var(--line);text-align:right}
+tr:first-child td{border-top:0} tbody tr:hover{background:rgba(255,255,255,.025)}
+td.z{color:#5b6168} td.f{color:var(--bad);font-weight:600}
+tfoot td{position:sticky;bottom:0;background:#20252a;border-top:1px solid var(--line);font-weight:600}
+.hidden{display:none}
+.note{max-width:1180px;margin:14px auto 0;color:var(--muted);font-size:13px;line-height:1.6}
+</style></head><body>
+<div class="win"><div class="titlebar"><span class="dot" style="background:#ff5f57"></span><span class="dot" style="background:#febc2e"></span><span class="dot" style="background:#28c840"></span></div>
+<div class="body"><nav><div class="brand">Wax Drop</div>
+<a class="on" data-s="home">Home</a><a>Sync</a><a data-s="lib">Library <span class="badge" id="nfail"></span></a><a>Tracks</a><a>Playlists</a><a>Logs</a><a>Prune</a><a>Settings</a>
+<div class="spacer"></div><div class="foot">Last sync today 03:00<br>Next sync tomorrow 03:00</div></nav>
+<main id="home"><div class="top"><div><h2>Home</h2><div class="sub" id="hsub"></div></div><button class="btn primary">Sync now</button></div>
+<div class="stats" id="stats"></div>
+<div class="tools"><input class="search" placeholder="Find a playlist…" id="q"><div class="seg" id="seg"><button class="on" data-f="all">All</button><button data-f="att">Needs attention</button><button data-f="ok">Complete</button></div>
+<div class="seg" id="sortseg" style="margin-left:auto"><button class="on" data-o="list">Your order</button><button data-o="name">A–Z</button><button data-o="size">Largest</button></div></div>
+<div class="scroll" id="list"></div></main>
+<main id="lib" class="hidden"><div class="top"><div><h2>Library</h2><div class="sub">Click a column to sort. Zeros are dimmed so the problems stand out.</div></div><input class="search" placeholder="Find a playlist…" id="q2" style="max-width:260px"></div>
+<div class="scroll" style="margin-top:0"><table><thead><tr><th>Playlist</th><th>Tracks</th><th>Downloaded</th><th>To do</th><th class="sorted">Failed</th><th>Removed</th></tr></thead><tbody id="tb"></tbody><tfoot><tr id="tf"></tr></tfoot></table></div></main>
+</div></div>
+<div class="note"><b>Redesign mockup</b> with your real playlists. Home: summary cards, search, a "Needs attention" filter, a progress bar per playlist, and a pill only when something failed; Sync now stays at the top. Library: a sticky header, sorting, dimmed zeros, failures in red, and a totals row. Both lists scroll inside the window instead of the whole page. Switch screens with Home / Library in the sidebar.</div>
+<script>
+const D=[{"n": "The Dancy Playlist", "t": 36, "d": 36, "f": 0, "r": 0}, {"n": "Workout 2", "t": 23, "d": 23, "f": 0, "r": 0}, {"n": "Makeout monster", "t": 60, "d": 60, "f": 0, "r": 0}, {"n": "Workout", "t": 23, "d": 23, "f": 0, "r": 0}, {"n": "Post-Club", "t": 55, "d": 52, "f": 3, "r": 0}, {"n": "Leftfield Techno", "t": 34, "d": 32, "f": 2, "r": 0}, {"n": "Halftime DnB", "t": 19, "d": 19, "f": 0, "r": 0}, {"n": "Halftime DnB 2", "t": 101, "d": 99, "f": 2, "r": 0}, {"n": "Monstercat DnB Halftime", "t": 177, "d": 177, "f": 0, "r": 0}, {"n": "UKF Heavy Dubstep", "t": 857, "d": 851, "f": 6, "r": 0}, {"n": "Techno 2026", "t": 47, "d": 40, "f": 0, "r": 7}, {"n": "Future Trap and Bass", "t": 110, "d": 107, "f": 3, "r": 0}, {"n": "indie essentials", "t": 89, "d": 62, "f": 27, "r": 0}, {"n": "Indie Rock Essentials", "t": 339, "d": 338, "f": 1, "r": 0}, {"n": "Psy Dub", "t": 362, "d": 361, "f": 1, "r": 0}, {"n": "Electro Soul", "t": 23, "d": 22, "f": 1, "r": 0}, {"n": "Kawaii", "t": 17, "d": 17, "f": 0, "r": 0}, {"n": "Chicago Juke", "t": 130, "d": 127, "f": 3, "r": 0}, {"n": "Glitch Hop", "t": 526, "d": 524, "f": 2, "r": 0}, {"n": "Really Stupid Drops", "t": 1, "d": 1, "f": 0, "r": 0}, {"n": "Indie Mixes", "t": 77, "d": 74, "f": 3, "r": 0}, {"n": "Melodic House and Techno", "t": 127, "d": 125, "f": 0, "r": 2}, {"n": "Bass House 2026", "t": 305, "d": 305, "f": 0, "r": 0}, {"n": "Mat Burning Man EDM", "t": 45, "d": 44, "f": 1, "r": 0}, {"n": "DSK Choonez and Bangerz", "t": 104, "d": 103, "f": 1, "r": 0}, {"n": "Tech House", "t": 391, "d": 390, "f": 1, "r": 0}, {"n": "Psy Tech", "t": 68, "d": 68, "f": 0, "r": 0}, {"n": "Tetris Effect", "t": 40, "d": 40, "f": 0, "r": 0}, {"n": "Bass House", "t": 504, "d": 502, "f": 2, "r": 0}, {"n": "G-House", "t": 245, "d": 235, "f": 10, "r": 0}, {"n": "Deep Sea Morning", "t": 74, "d": 66, "f": 8, "r": 0}, {"n": "Deep Sea Boogie", "t": 51, "d": 49, "f": 2, "r": 0}, {"n": "Deep Sea Midday", "t": 36, "d": 33, "f": 3, "r": 0}, {"n": "THESE bitches", "t": 36, "d": 36, "f": 0, "r": 0}, {"n": "Leftfield Bass", "t": 73, "d": 73, "f": 0, "r": 0}, {"n": "Phonk Drift", "t": 45, "d": 45, "f": 0, "r": 0}, {"n": "Midtempo - Space", "t": 102, "d": 95, "f": 7, "r": 0}, {"n": "Color Bass", "t": 28, "d": 27, "f": 1, "r": 0}, {"n": "color-future-riddim", "t": 125, "d": 118, "f": 7, "r": 0}, {"n": "Neurofunk", "t": 694, "d": 691, "f": 3, "r": 0}, {"n": "Deep DnB", "t": 87, "d": 85, "f": 2, "r": 0}, {"n": "Best of Psytrance", "t": 90, "d": 85, "f": 5, "r": 0}, {"n": "Electro House", "t": 3073, "d": 3072, "f": 1, "r": 0}, {"n": "EOTM2027", "t": 17, "d": 17, "f": 0, "r": 0}];
+const hues=[350,20,200,260,140,300,40,180];
+const art=(n)=>{let h=0;for(const c of n)h=(h*31+c.charCodeAt(0))%997;const k=hues[h%hues.length];return `radial-gradient(circle at 35% 30%,hsl(${k} 45% 45%),hsl(${k} 50% 18%))`};
+const T=D.reduce((a,r)=>({t:a.t+r.t,d:a.d+r.d,f:a.f+r.f,r:a.r+r.r}),{t:0,d:0,f:0,r:0});
+const fmt=n=>n.toLocaleString();
+document.getElementById('stats').innerHTML=`<div class="stat"><div class="n">${D.length}</div><div class="l">playlists</div></div><div class="stat good"><div class="n">${fmt(T.d)}</div><div class="l">tracks downloaded</div></div><div class="stat"><div class="n">${(T.d/T.t*100).toFixed(1)}%</div><div class="l">complete</div></div><div class="stat bad"><div class="n">${T.f}</div><div class="l">failed · ${D.filter(r=>r.f).length} playlists</div></div>`;
+document.getElementById('hsub').textContent=`${fmt(T.t)} tracks across ${D.length} playlists`;
+document.getElementById('nfail').textContent=T.f;
+let f='all',o='list',q='';
+function home(){let L=D.filter(r=>r.n.toLowerCase().includes(q));if(f=='att')L=L.filter(r=>r.f||r.r);if(f=='ok')L=L.filter(r=>!r.f&&r.d==r.t);
+ if(o=='name')L=[...L].sort((a,b)=>a.n.localeCompare(b.n));if(o=='size')L=[...L].sort((a,b)=>b.t-a.t);
+ document.getElementById('list').innerHTML=L.map(r=>{const p=r.d/r.t*100;const pill=r.f?`<span class="pill fail">${r.f} failed</span>`:r.r?`<span class="pill rem">${r.r} removed</span>`:`<span class="pill done">Up to date</span>`;
+ return `<div class="row"><div class="art" style="background:${art(r.n)}"></div><div><div class="name">${r.n}</div></div><div class="bar"><i style="width:${p}%"></i></div><div class="count"><b>${fmt(r.d)}</b> / ${fmt(r.t)}</div>${pill}</div>`}).join('')||'<div class="row"><div></div><div class="meta">No playlists match.</div></div>'}
+let sk='f',q2='';
+function lib(){let L=D.filter(r=>r.n.toLowerCase().includes(q2));const k={Playlist:'n',Tracks:'t',Downloaded:'d','To do':'z',Failed:'f',Removed:'r'};
+ L=[...L].sort((a,b)=>sk=='n'?a.n.localeCompare(b.n):sk=='z'?0:(b[sk]-a[sk]));
+ const c=(v,cls='')=>`<td class="${v?cls:'z'}">${v?fmt(v):'–'}</td>`;
+ document.getElementById('tb').innerHTML=L.map(r=>`<tr><td><b>${r.n}</b></td><td>${fmt(r.t)}</td><td>${fmt(r.d)}</td>${c(0)}${c(r.f,'f')}${c(r.r)}</tr>`).join('');
+ document.getElementById('tf').innerHTML=`<td>All playlists</td><td>${fmt(T.t)}</td><td>${fmt(T.d)}</td><td class="z">–</td><td class="f">${T.f}</td><td>${T.r}</td>`;
+ document.querySelectorAll('th').forEach(th=>{th.classList.toggle('sorted',k[th.textContent]==sk);th.onclick=()=>{sk=k[th.textContent];lib()}})}
+document.getElementById('q').oninput=e=>{q=e.target.value.toLowerCase();home()};
+document.getElementById('q2').oninput=e=>{q2=e.target.value.toLowerCase();lib()};
+document.querySelectorAll('#seg button').forEach(b=>b.onclick=()=>{f=b.dataset.f;document.querySelectorAll('#seg button').forEach(x=>x.classList.toggle('on',x==b));home()});
+document.querySelectorAll('#sortseg button').forEach(b=>b.onclick=()=>{o=b.dataset.o;document.querySelectorAll('#sortseg button').forEach(x=>x.classList.toggle('on',x==b));home()});
+document.querySelectorAll('nav a[data-s]').forEach(a=>a.onclick=()=>{document.querySelectorAll('nav a').forEach(x=>x.classList.toggle('on',x==a));['home','lib'].forEach(id=>document.getElementById(id).classList.toggle('hidden',id!=a.dataset.s))});
+home();lib();
+</script></body></html>
