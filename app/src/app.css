@@ -60,6 +60,21 @@ h2 {
   margin: 0;
   font-size: 26px;
 }
+/* A screen whose list fills the window: the page is exactly window-high and its .scroll grows. */
+.page.fill {
+  height: 100%;
+}
+.card h2 {
+  font-size: 18px;
+  margin: 0 0 10px;
+}
+/* A small heading above a list inside a screen. */
+.section-title {
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 600;
+  margin: 4px 0 8px;
+}
 .sub {
   color: var(--muted);
   font-size: 13px;
@@ -85,9 +100,76 @@ h2 {
     inset 0 1px 0 rgba(255, 255, 255, 0.15),
     0 3px 10px rgba(0, 0, 0, 0.4);
 }
+.btn.danger {
+  background: var(--bad);
+  border-color: var(--bad);
+  color: #2a0d10;
+  font-weight: 600;
+}
+.btn.small {
+  padding: 4px 10px;
+  font-size: 13px;
+}
 .btn:disabled {
   opacity: 0.5;
   cursor: default;
+}
+.buttons {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+
+/* Text fields and drop-downs inside cards and toolbars. */
+.input {
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 7px 10px;
+  font: inherit;
+  min-width: 0;
+}
+.input:focus,
+.search:focus {
+  outline: none;
+  border-color: var(--accent-ink);
+}
+
+/* A checkbox shown as a chip (filters, select all). */
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-size: 13px;
+  color: var(--muted);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.toggle:has(input:checked) {
+  background: var(--track);
+  color: var(--fg);
+}
+.toggle input {
+  accent-color: var(--accent);
+  margin: 0;
+}
+
+/* A question or result inside a card. */
+.callout {
+  margin-top: 12px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  border: 1px solid rgba(176, 46, 58, 0.35);
+}
+.callout p {
+  margin: 0 0 8px;
 }
 
 .card {
@@ -212,6 +294,57 @@ h2 {
   background: var(--track);
   color: var(--muted);
 }
+.pill.run {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+/* Rows of a .scroll list (playlists, files, sync tracks) with a sticky group header. */
+.item {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 8px 16px;
+  border-top: 1px solid var(--line);
+}
+.item:first-child,
+.group-head + .item {
+  border-top: 0;
+}
+.item:hover {
+  background: rgba(255, 255, 255, 0.025);
+}
+.group-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #20252a;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  padding: 7px 16px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.group-head:first-child {
+  border-top: 0;
+}
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+.ellipsis {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.small {
+  font-size: 12px;
+}
+.empty {
+  padding: 10px 16px;
+  margin: 0;
+}
 
 /* Data tables: tabular numbers, sticky header, row hover, dimmed zeros, red failures, totals row. */
 table.data {
@@ -274,6 +407,12 @@ table.data tfoot td {
   background: #20252a;
   border-top: 1px solid var(--line);
   font-weight: 600;
+}
+/* A table of text (tracks, log entries): every column left-aligned. */
+table.data.text th,
+table.data.text td {
+  text-align: left;
+  vertical-align: top;
 }
 
 .num {

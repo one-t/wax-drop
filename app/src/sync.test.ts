@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyJobEvent, newSyncView, redownloadResult, remaining, startView, type JobEvent } from './sync'
+import { applyJobEvent, newSyncView, redownloadResult, remaining, startView, trackCounts, type JobEvent } from './sync'
 
 const URL = 'https://www.youtube.com/playlist?list=PLBB231211A4F62143'
 const out = (e: Record<string, unknown>): JobEvent => ({ kind: 'line', stream: 'stdout', line: JSON.stringify(e) })
@@ -32,6 +32,7 @@ describe('sync view', () => {
       ['b', 'downloading'],
     ])
     expect(remaining(v)).toBe(3)
+    expect(trackCounts(v)).toEqual({ done: 0, failed: 0, percent: 0 })
 
     applyJobEvent(v, out({ type: 'track_done', ...track('b'), path: '/m/b.mp3', seconds: 12 }))
     applyJobEvent(v, out({ type: 'track_failed', ...track('a'), message: 'Video unavailable' }))
@@ -43,6 +44,7 @@ describe('sync view', () => {
       ['c', 'done', undefined],
     ])
     expect(remaining(v)).toBe(0)
+    expect(trackCounts(v)).toEqual({ done: 2, failed: 1, percent: 100 })
 
     applyJobEvent(v, out({ type: 'run_finished', downloaded: 2, failed: 1, enumeration_errors: 0, cancelled: false }))
     applyJobEvent(v, finished())
@@ -123,5 +125,18 @@ describe('sync view', () => {
     expect(redownloadResult(v)).toEqual({ ok: false, message: 'aaaaaaaaaaa is not a tracked video.' })
     // A sync has no re-download result.
     expect(redownloadResult(run([finished()]))).toBeNull()
+  })
+})
+
+describe('track counts', () => {
+  it('counts finished tracks against the pending ones, and is 0% before any are known', () => {
+    expect(trackCounts(newSyncView())).toEqual({ done: 0, failed: 0, percent: 0 })
+    const v = run([
+      out({ type: 'playlist_enumerated', label: 'TF2', url: URL, found: 9, pending: 3 }),
+      out({ type: 'track_started', ...track('a') }),
+      out({ type: 'track_done', ...track('a'), path: '/m/a.mp3', seconds: 1 }),
+      out({ type: 'track_started', ...track('b') }),
+    ])
+    expect(trackCounts(v)).toEqual({ done: 1, failed: 0, percent: 33 })
   })
 })

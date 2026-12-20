@@ -79,56 +79,60 @@
   }
 </script>
 
-<main>
-  <h1>Prune</h1>
+<main class="page fill">
+  <div class="top">
+    <div>
+      <h1>Prune</h1>
+      <div class="sub">
+        Tracks that were taken out of their YouTube playlist stay in your music folder until you delete them here.
+      </div>
+    </div>
+  </div>
 
-  <section class="card" data-prune>
-    <p class="muted">
-      Tracks that were taken out of their YouTube playlist stay in your music folder until you delete them here.
-    </p>
+  <section class="prune" data-prune>
     {#if loadError}
-      <p class="bad" data-prune-load-error>The sync engine did not answer: {loadError}</p>
+      <p class="card bad" data-prune-load-error>The sync engine did not answer: {loadError}</p>
     {:else if !loaded}
-      <p class="muted" data-prune-loading>Checking your playlists with YouTube…</p>
+      <p class="card muted" data-prune-loading>Checking your playlists with YouTube…</p>
     {:else if !hasPlaylists}
-      <p class="muted" data-prune-empty>No playlists yet. Add one on the Playlists screen.</p>
+      <p class="card muted" data-prune-empty>No playlists yet. Add one on the Playlists screen.</p>
     {:else}
       {#each list.errors as e (e.url)}
         <p class="bad" data-prune-playlist-error>Could not check {e.label}: {e.message}</p>
       {/each}
       {#if !list.orphans.length}
-        <p data-no-orphans>Nothing to clean up: every MP3 is still in its playlist.</p>
+        <p class="card" data-no-orphans>Nothing to clean up: every MP3 is still in its playlist.</p>
       {:else}
-        <label class="all">
-          <input type="checkbox" checked={toDelete.length === list.orphans.length} onchange={toggleAll} disabled={deleting} data-select-all />
-          Select all ({list.orphans.length})
-        </label>
-        {#each groups as g (g.url)}
-          <h3>{g.label}</h3>
-          <ul>
+        <div class="toolbar">
+          <label class="toggle">
+            <input type="checkbox" checked={toDelete.length === list.orphans.length} onchange={toggleAll} disabled={deleting} data-select-all />
+            Select all ({list.orphans.length})
+          </label>
+        </div>
+        <div class="scroll files">
+          {#each groups as g (g.url)}
+            <div class="group-head">{g.label} <span class="count">· {g.orphans.length}</span></div>
             {#each g.orphans as o (o.path)}
-              <li data-orphan={o.video_id}>
-                <label>
-                  <input type="checkbox" checked={selected.has(o.video_id)} onchange={() => toggle(o.video_id)} disabled={deleting} />
-                  <span class="grow">{fileName(o.path)}</span>
-                </label>
-              </li>
+              <label class="item" data-orphan={o.video_id}>
+                <input type="checkbox" checked={selected.has(o.video_id)} onchange={() => toggle(o.video_id)} disabled={deleting} />
+                <span class="grow ellipsis" title={o.path}>{fileName(o.path)}</span>
+              </label>
             {/each}
-          </ul>
-        {/each}
+          {/each}
+        </div>
         {#if confirming}
-          <div class="notice" data-prune-confirm>
+          <div class="callout" data-prune-confirm>
             <p>{confirmText(toDelete.length)}</p>
             <div class="buttons">
-              <button onclick={() => (confirming = false)}>Keep them</button>
-              <button class="primary danger" data-confirm-prune onclick={prune}>Delete</button>
+              <button class="btn" onclick={() => (confirming = false)}>Keep them</button>
+              <button class="btn danger" data-confirm-prune onclick={prune}>Delete</button>
             </div>
           </div>
         {:else}
-          <div class="buttons">
-            <button data-prune-refresh onclick={load} disabled={loading || job.running}>Check again</button>
+          <div class="buttons below">
+            <button class="btn" data-prune-refresh onclick={load} disabled={loading || job.running}>Check again</button>
             <button
-              class="primary"
+              class="btn primary"
               data-prune-delete
               onclick={() => (confirming = true)}
               disabled={!toDelete.length || job.running}
@@ -155,93 +159,33 @@
 </main>
 
 <style>
-  main {
-    padding: 24px 32px;
-  }
-  .card {
-    margin-bottom: 16px;
-    background: var(--card);
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    padding: 16px 20px;
-  }
-  h3 {
-    font-size: 14px;
-    margin: 12px 0 4px;
-  }
-  ul {
-    list-style: none;
-    padding: 0;
-    margin: 0;
-  }
-  li {
-    padding: 6px 0;
-    border-bottom: 1px solid var(--line);
-  }
-  li:last-child {
-    border-bottom: none;
-  }
-  label {
-    display: flex;
-    gap: 8px;
-    align-items: flex-start;
-    cursor: pointer;
-  }
-  .all {
-    color: var(--muted);
-  }
-  .grow {
+  /* The file list fills the window and scrolls inside it; the buttons stay below it. */
+  .prune {
     flex: 1;
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
-  .buttons {
+    min-height: 0;
     display: flex;
-    gap: 8px;
-    justify-content: flex-end;
-    margin-top: 12px;
+    flex-direction: column;
   }
-  .notice {
-    margin-top: 12px;
-    padding: 8px 12px;
-    border-radius: 8px;
-    background: var(--accent-soft);
+  .files {
+    min-height: 160px;
   }
-  .notice p {
-    margin: 0;
-  }
-  button {
-    background: var(--track);
-    color: var(--fg);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 6px 14px;
-    font: inherit;
+  .item {
     cursor: pointer;
   }
-  button.primary {
-    background: var(--accent);
-    color: var(--on-accent);
-    border-color: var(--accent);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.12),
-      0 1px 2px rgba(0, 0, 0, 0.3);
+  .item input {
+    accent-color: var(--accent);
+    margin: 0;
   }
-  button.danger {
-    background: var(--bad);
-    border-color: var(--bad);
+  .count {
+    font-weight: 400;
   }
-  button:disabled {
-    opacity: 0.5;
-    cursor: default;
+  .below {
+    margin-top: 12px;
   }
-  .small {
-    font-size: 12px;
+  p {
+    margin: 10px 0 0;
   }
-  .muted {
-    color: var(--muted);
-  }
-  .bad {
-    color: var(--bad);
+  .callout p {
+    margin: 0 0 8px;
   }
 </style>
