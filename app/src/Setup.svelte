@@ -8,6 +8,7 @@
     engineDo,
     engineJson,
     makeFolder,
+    openGuide,
     pickFolder,
     probePlaylist,
     saveSettings,
@@ -164,28 +165,10 @@
           Wax Drop copies YouTube playlists into a music folder as MP3s, ready for DJay Pro, and keeps them up to
           date every day.
         </p>
-        <p>
-          Wax Drop isn't signed by Apple or Microsoft yet, so your computer warns you the first time you open it,
-          and again after installing a new version from a download. Keep these steps for then, or for another
-          computer:
+        <p data-unsigned-note>
+          If your Mac or PC warned you about this app, that's expected; see the
+          <button type="button" class="link" data-open-guide onclick={() => openGuide().catch(() => {})}>guide</button>.
         </p>
-        <div class={['platforms', { 'windows-first': !mac }]}>
-          <div>
-            <h3>Mac</h3>
-            <ol>
-              <li>Open Wax Drop. macOS says it can't check the app: click <b>Done</b>.</li>
-              <li>Open <b>System Settings</b> › <b>Privacy &amp; Security</b> and scroll down.</li>
-              <li>Next to "Wax Drop was blocked", click <b>Open Anyway</b>, then <b>Open Anyway</b> again.</li>
-            </ol>
-          </div>
-          <div>
-            <h3>Windows</h3>
-            <ol>
-              <li>Open the installer. If "Windows protected your PC" appears, click <b>More info</b>.</li>
-              <li>Click <b>Run anyway</b>.</li>
-            </ol>
-          </div>
-        </div>
       {:else if step === 'library'}
         <h2>Your library is here</h2>
         <p>
@@ -323,17 +306,14 @@
     background: var(--accent-soft);
     color: var(--accent-ink);
   }
-  .platforms {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-  .platforms.windows-first {
-    flex-direction: column-reverse;
-  }
-  h3 {
-    margin: 8px 0 0;
-    font-size: 14px;
+  button.link {
+    border: none;
+    background: none;
+    padding: 0;
+    color: var(--accent-ink);
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
   }
   .row {
     display: flex;

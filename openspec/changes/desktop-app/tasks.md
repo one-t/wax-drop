@@ -43,7 +43,7 @@
 
 ## 6. Screens
 
-- [ ] 6.1 First-run setup: unsigned-app help, music folder picker, DJay Pro steps, first playlist, launch-at-login, CLI-schedule detection and replacement, existing-library migration path; verify both the new-user and existing-library flows by hand (built: CI walks both flows on macOS and Windows, including replacing a real CLI schedule; the hand check on a Mac and a Windows PC is a `needs-mat` issue. Launch at login is saved here and registered with the OS in 7.2)
+- [ ] 6.1 First-run setup: one-line unsigned-app note linking the how-to-open steps (#19), music folder picker, DJay Pro steps, first playlist, launch-at-login, CLI-schedule detection and replacement, existing-library migration path; verify both the new-user and existing-library flows by hand (built: CI walks both flows on macOS and Windows, including replacing a real CLI schedule; the hand check on a Mac and a Windows PC is a `needs-mat` issue. Launch at login is saved here and registered with the OS in 7.2)
 - [x] 6.2 Playlists: add (probe, suggested label), edit label/max tracks, remove (files kept); verify invalid-URL and duplicate errors show
 - [x] 6.3 Sync: start, live per-track rows, remaining count, cancel, summary; verify against a real playlist and a cancel mid-run (verified locally against real YouTube in the dev frontend with the real engine; CI's tauri dev smoke cancels a real sync on macOS and Windows)
 - [x] 6.4 Library: per-playlist counts, failed list with last error, retry all/selected; verify retry of a selection only affects it (engine: `retry --url --ids --json`, tested; CI's existing-library smoke retries 2 of 3 failed tracks on macOS and Windows and checks only those 2 are pending)
@@ -63,7 +63,7 @@
 - [x] 8.1 Tauri updater key pair (private key and password as GitHub Actions secrets, a copy in the owner's password manager; public key in the app config); verify a locally signed bundle verifies with the public key
 - [ ] 8.2 Tag-triggered workflow: pytest, freeze engine, build on the three runners, sign update bundles, publish a release with installers, `latest.json` and the guide; verify a `v0.2.0-rc1` tag produces all of them
 - [ ] 8.3 In-app update check at startup and daily, deferred while a job runs, relaunch after install; verify by updating rc1 to rc2 on both platforms with playlists and state kept (built: CI's `tauri dev` run on macOS and Windows gets a 9.9.9 offer from a local update server, accepts it during a real sync, waits for the sync, then refuses the tampered bundle. Updating rc1 to rc2 needs the first `v*` tags, which only the owner pushes)
-- [ ] 8.4 "How to open" guide (macOS 15+ and Windows 11, with screenshots) linked from release notes, attached as PDF and bundled into first-run; verify a non-technical tester installs from the Releases page unassisted
+- [ ] 8.4 "How to open" guide (macOS 15+ and Windows 11, with screenshots) linked from release notes and the download page, attached as PDF, and opened by first-run's one-line note (#19); verify a non-technical tester installs from the Releases page unassisted
 
 ## 9. Integration checks
 

@@ -20,7 +20,7 @@ The system SHALL ship a Windows x64 installer (`.exe`) and macOS disk images (`.
 - **THEN** the playlist's tracks are downloaded as tagged MP3s
 
 ### Requirement: Help opening an unsigned app
-While builds are unsigned, every release SHALL include a "How to open" guide (one page per platform, with screenshots) for getting past the macOS Gatekeeper and Windows SmartScreen warnings, and the app's first-run screen SHALL show the same steps.
+While builds are unsigned, every release SHALL include a "How to open" guide (one page per platform, with screenshots) for getting past the macOS Gatekeeper and Windows SmartScreen warnings, the download page SHALL show the same steps next to the download buttons, and the app's first-run screen SHALL show a one-line note that the warning is expected, with a link to those steps.
 
 #### Scenario: Guide on the release page
 - **WHEN** a user opens a release on the Releases page
@@ -28,7 +28,7 @@ While builds are unsigned, every release SHALL include a "How to open" guide (on
 
 #### Scenario: First launch
 - **WHEN** the app opens for the first time
-- **THEN** the first-run screen includes the same steps, for reference when installing updates or on another machine
+- **THEN** the first-run screen says in one line that a warning from the Mac or PC is expected, and its link opens the steps in the browser
 
 ### Requirement: First-run setup
 On first launch the app SHALL guide the user through choosing the music folder (default `~/Music/Wax Drop`; an existing library keeps its folder), adding that folder to DJay Pro (with platform-specific steps), and adding a first playlist. The user SHALL be able to finish setup without opening any file.
@@ -84,7 +84,7 @@ The app SHALL list every tracked track of a playlist with title, artist, status 
 
 #### Scenario: Re-download a track
 - **WHEN** the user re-downloads a downloaded track
-- **THEN** it is downloaded again on the next sync, and its file is replaced only once the new download succeeds
+- **THEN** it is downloaded again right away (one job, like a sync), and its file is replaced only once the new download succeeds
 
 ### Requirement: Log viewer
 The app SHALL show the sync log and the error log, newest entries last, update them live during a sync, and offer a filter that shows only errors.

@@ -159,6 +159,16 @@ fn reveal_file(path: String) -> Result<(), String> {
   tauri_plugin_opener::reveal_item_in_dir(&path).map_err(|e| format!("Could not show {}: {e}", path.display()))
 }
 
+/// Where first-run's one-line unsigned-app note points (#19): the download page's "how to open"
+/// steps. A fixed address, so the frontend can't ask the app to open anything else.
+const GUIDE_URL: &str = "https://one-t.github.io/wax-drop/#download";
+
+/// First-run setup (task 6.1): opens the "how to open" steps in the default browser.
+#[tauri::command(async)]
+fn open_guide() -> Result<(), String> {
+  tauri_plugin_opener::open_url(GUIDE_URL, None::<&str>).map_err(|e| format!("Could not open {GUIDE_URL}: {e}"))
+}
+
 /// The engine's settings folder (`paths.home` in `doctor --json`; design.md, decision 8). The app
 /// reads it from the engine rather than computing it, once per run.
 fn settings_dir(app: &AppHandle) -> Result<PathBuf, String> {
@@ -448,6 +458,7 @@ pub fn run() {
     pick_folder,
     make_folder,
     reveal_file,
+    open_guide,
     job_start,
     job_cancel,
     settings_get,
@@ -467,6 +478,7 @@ pub fn run() {
     pick_folder,
     make_folder,
     reveal_file,
+    open_guide,
     job_start,
     job_cancel,
     settings_get,

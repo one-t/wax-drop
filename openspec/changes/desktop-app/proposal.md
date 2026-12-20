@@ -11,7 +11,7 @@ auto-dj is a command-line tool: installing it means Python, pip, yt-dlp and ffmp
 - New: the sync engine reports progress as machine-readable events, so the app (and scripts) can follow a run without parsing human text.
 - New: installers built by CI for both platforms on every tag (`.dmg` for macOS, `.exe` installer for Windows) and published on the public `one-t/wax-drop` GitHub Releases page; the app updates itself from there.
 - New: settings and state move to each OS's app-data folder; an existing `~/.config/auto-dj` is migrated on first run. Music files stay where they are.
-- New: builds stay unsigned for now, so a "How to open Wax Drop" guide is attached to every release and shown on the app's first-run screen.
+- New: builds stay unsigned for now, so a "How to open Wax Drop" guide is attached to every release and shown on the download page; the app's first-run screen has a one-line note linking to it.
 - The app targets DJay Pro only, as today.
 - The `auto-dj` CLI keeps working with the same commands, config file and state database; the app and the CLI share them.
 - Fix while here (each blocks a correct UI): `--dry-run` must not create folders or write state; a sync of an ad-hoc URL must not rename a configured playlist's folder.
