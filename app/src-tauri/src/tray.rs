@@ -216,9 +216,11 @@ pub fn may_exit(app: &AppHandle) -> bool {
   QUITTING.load(Ordering::SeqCst) || !app.state::<JobRunner>().is_running()
 }
 
-/// Debug builds with WAX_DROP_SMOKE set print tray changes for CI to check.
+/// Debug builds with WAX_DROP_SMOKE (or WAX_DROP_SCHEDULER_SMOKE) set print tray changes for CI.
 pub(crate) fn smoke_log(line: &str) {
-  if cfg!(debug_assertions) && std::env::var_os("WAX_DROP_SMOKE").is_some() {
+  if cfg!(debug_assertions)
+    && (std::env::var_os("WAX_DROP_SMOKE").is_some() || std::env::var_os("WAX_DROP_SCHEDULER_SMOKE").is_some())
+  {
     println!("WAX_DROP_TRAY: {line}");
   }
 }

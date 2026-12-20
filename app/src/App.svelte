@@ -12,6 +12,8 @@
   import UpdateStatus from './UpdateStatus.svelte'
   import { getSettings, type AppSettings } from './engine'
   import { job, startSync } from './job.svelte'
+  import { listen } from '@tauri-apps/api/event'
+  import { tick } from 'svelte'
 
   // First launch (no finished setup in app.json) opens the setup screens (task 6.1).
   let settings = $state<AppSettings | null>(null)
@@ -37,6 +39,13 @@
     screen = 'sync'
     if (!job.running) startSync()
   }
+
+  // A click on a sync's completion notification (task 7.2) opens the Library's failed list.
+  listen('open-failed', async () => {
+    screen = 'library'
+    await tick()
+    document.querySelector('[data-failed-list]')?.scrollIntoView()
+  })
 
   getSettings()
     .then((s) => (settings = s))

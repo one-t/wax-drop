@@ -9,4 +9,5 @@ publish = false
 
 [dependencies]
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+serde_json = "1"
 wax-drop-settings = { path = "../settings" }
