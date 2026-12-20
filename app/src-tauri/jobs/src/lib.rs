@@ -8,6 +8,7 @@
 //!
 //! No Tauri types here, so the runner is tested on its own (`cargo test -p wax-drop-jobs`).
 
+use std::ffi::OsStr;
 use std::fmt;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::path::Path;
@@ -90,9 +91,10 @@ impl JobRunner {
     self.state.lock().unwrap().running.is_some()
   }
 
-  /// Starts `program args...` unless a job is running. Events go to `on_event` from background
-  /// threads; the job counts as running until its `Finished` event has been sent.
-  pub fn start<F>(&self, program: &Path, args: &[String], on_event: F) -> Result<(), StartError>
+  /// Starts `program args...` (with `envs` added to its environment) unless a job is running.
+  /// Events go to `on_event` from background threads; the job counts as running until its
+  /// `Finished` event has been sent.
+  pub fn start<F>(&self, program: &Path, args: &[String], envs: &[(&str, &OsStr)], on_event: F) -> Result<(), StartError>
   where
     F: Fn(JobEvent) + Send + Sync + 'static,
   {
@@ -101,7 +103,7 @@ impl JobRunner {
       return Err(StartError::Busy);
     }
     let mut cmd = Command::new(program);
-    cmd.args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    cmd.args(args).envs(envs.iter().copied()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     #[cfg(windows)]
     {
       use std::os::windows::process::CommandExt;

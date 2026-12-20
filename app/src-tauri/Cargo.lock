@@ -4137,6 +4137,7 @@ dependencies = [
  "tauri-plugin-single-instance",
  "wax-drop-jobs",
  "wax-drop-settings",
+ "wax-drop-tools",
  "winreg",
 ]
 

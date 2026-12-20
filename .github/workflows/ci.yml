@@ -134,11 +134,21 @@ jobs:
         env:
           WAX_DROP_SMOKE: "1"
           AUTO_DJ_HOME: ${{ runner.temp }}/auto-dj-home
-          AUTO_DJ_TOOLS_DIR: ${{ runner.temp }}/managed-tools
+          # An empty tools folder: the app must download every tool itself (bug #34).
+          AUTO_DJ_TOOLS_DIR: ${{ runner.temp }}/app-tools
         run: |
           npx tauri dev 2>&1 | tee tauri-dev.log
           sed -n '/WAX_DROP_SMOKE_BEGIN/,/WAX_DROP_SMOKE_END/p' tauri-dev.log > smoke.txt
           cat smoke.txt
+          # Managed tools (bug #34): the app downloaded and verified all of them before the first job.
+          grep 'WAX_DROP_TRAY: tools:' tauri-dev.log
+          for t in yt-dlp deno ffmpeg; do grep -q "tools: installed $t .*SHA-256 verified" tauri-dev.log; done
+          grep -q 'tools: ready in .*app-tools' tauri-dev.log
+          grep -q '"ok": true' smoke.txt
+          exe=../dist/auto-dj/auto-dj
+          if [ "$RUNNER_OS" = Windows ]; then exe=../dist/auto-dj/auto-dj.exe; fi
+          "$exe" doctor --json > doctor-app-tools.json
+          uv run python -c "import json; d = json.load(open('doctor-app-tools.json')); bad = {n: t['path'] for n, t in d['tools'].items() if 'app-tools' not in (t['path'] or '')}; assert d['ok'] and not bad, bad; print('every tool comes from the folder the app filled')"
           # First-run setup, new user (task 6.1): src/smoke.ts walks through every screen.
           grep 'WAX_DROP_TRAY: setup:' tauri-dev.log
           grep -q 'setup: step welcome: .*Open Anyway.*Run anyway' tauri-dev.log
@@ -205,7 +215,8 @@ jobs:
         env:
           WAX_DROP_SMOKE: "1"
           AUTO_DJ_HOME: ${{ runner.temp }}/auto-dj-home-existing
-          AUTO_DJ_TOOLS_DIR: ${{ runner.temp }}/managed-tools
+          # Filled by the app in the step above: nothing is downloaded again (works offline).
+          AUTO_DJ_TOOLS_DIR: ${{ runner.temp }}/app-tools
         run: |
           exe=../dist/auto-dj/auto-dj
           if [ "$RUNNER_OS" = Windows ]; then exe=../dist/auto-dj/auto-dj.exe; fi
@@ -227,6 +238,8 @@ jobs:
           printf '[2026-12-19T10:00:00+00:00] ccccccccccc: Video unavailable\n' > "$AUTO_DJ_HOME/errors.log"
           "$exe" schedule status --json
           npx tauri dev 2>&1 | tee tauri-dev-existing.log
+          grep -q 'tools: ready in .*app-tools' tauri-dev-existing.log
+          if grep -q 'tools: downloading' tauri-dev-existing.log; then echo 'tools downloaded again although all were there'; exit 1; fi
           grep 'WAX_DROP_TRAY: setup:' tauri-dev-existing.log
           grep -q 'setup: step library: .*Existing TF2 2 0 3' tauri-dev-existing.log
           if grep -q 'setup: step folder\|setup: step playlist' tauri-dev-existing.log; then echo 'folder/playlist steps were not skipped'; exit 1; fi
@@ -295,12 +308,23 @@ jobs:
         env:
           WAX_DROP_SMOKE: "1"
           AUTO_DJ_HOME: ${{ runner.temp }}/auto-dj-home
+          # No AUTO_DJ_TOOLS_DIR: the app uses its own data folder, empty on a fresh runner (bug #34).
         run: |
+          tools="$HOME/Library/Application Support/com.one-t.waxdrop/tools"
+          test ! -e "$tools"
           npx tauri build --debug --bundles app
           app="src-tauri/target/debug/bundle/macos/Wax Drop.app"
           ls -la "$app/Contents/MacOS" "$app/Contents/Resources/engine"
           test -x "$app/Contents/Resources/engine/auto-dj"
           "$app/Contents/MacOS/"* | tee smoke.txt
+          grep 'WAX_DROP_TRAY: tools:' smoke.txt
+          for t in yt-dlp deno ffmpeg ffprobe; do grep -q "tools: installed $t .*SHA-256 verified" smoke.txt; done
+          grep -q 'tools: ready in .*com.one-t.waxdrop/tools' smoke.txt
+          grep -q '"ok": true' smoke.txt
+          ls -la@ "$tools"
+          for t in yt-dlp deno ffmpeg ffprobe; do test -x "$tools/$t"; if xattr "$tools/$t" | grep -q com.apple.quarantine; then echo "$t is quarantined"; exit 1; fi; done
+          AUTO_DJ_TOOLS_DIR="$tools" ../dist/auto-dj/auto-dj doctor --json > doctor-app-data.json
+          uv run python -c "import json; d = json.load(open('doctor-app-data.json')); bad = {n: t['path'] for n, t in d['tools'].items() if 'com.one-t.waxdrop' not in (t['path'] or '')}; assert d['ok'] and not bad, bad; print('every tool comes from the app data folder')"
           grep -q 'Engine check' smoke.txt
           grep -q auto-dj-home smoke.txt  # path separators differ on Windows
           grep -q 'Job finished: exit code' smoke.txt

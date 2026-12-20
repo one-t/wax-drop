@@ -1,6 +1,7 @@
 //! A stand-in for the frozen engine, used by tests/runner.rs. Modes:
 //!
 //! - `lines N CODE`: print N JSON lines on stdout and one line on stderr, exit with CODE.
+//! - `env NAME`: print the value of environment variable NAME (empty if unset), exit 0.
 //! - `wait-cancel`: ignore SIGTERM, wait for a `cancel` line on stdin, print a final event, exit 0.
 //! - `wait-sigterm`: never read stdin; the default SIGTERM action ends it (Unix).
 //! - `stubborn`: ignore SIGTERM and stdin, start a `sleeper` grandchild in its own process group
@@ -40,6 +41,9 @@ fn main() {
       }
       eprintln!("human output goes to stderr");
       std::process::exit(args[2].parse().unwrap());
+    }
+    Some("env") => {
+      say(&std::env::var(&args[1]).unwrap_or_default());
     }
     Some("wait-cancel") => {
       ignore_sigterm();

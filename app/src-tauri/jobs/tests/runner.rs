@@ -14,7 +14,7 @@ fn start(runner: &JobRunner, args: &[&str]) -> Receiver<JobEvent> {
   let (tx, rx) = mpsc::channel();
   let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
   runner
-    .start(Path::new(FAKE), &args, move |event| {
+    .start(Path::new(FAKE), &args, &[], move |event| {
       let _ = tx.send(event);
     })
     .expect("start");
@@ -78,12 +78,27 @@ fn reports_the_engine_exit_code() {
 }
 
 #[test]
+fn passes_extra_environment_to_the_engine() {
+  // Bug #34: every engine job gets AUTO_DJ_TOOLS_DIR pointing at the app's tools folder.
+  let runner = JobRunner::default();
+  let (tx, rx) = mpsc::channel();
+  let dir = std::ffi::OsString::from("/app data/tools");
+  runner
+    .start(Path::new(FAKE), &["env".into(), "AUTO_DJ_TOOLS_DIR".into()], &[("AUTO_DJ_TOOLS_DIR", dir.as_os_str())], move |e| {
+      let _ = tx.send(e);
+    })
+    .expect("start");
+  let events = until(&rx, finished);
+  assert_eq!(stdout_lines(&events), ["/app data/tools"]);
+}
+
+#[test]
 fn runs_one_job_at_a_time() {
   let runner = JobRunner::default();
   let rx = start(&runner, &["wait-cancel"]);
   until(&rx, |e| stdout_line(e, "waiting"));
   assert!(runner.is_running());
-  let second = runner.start(Path::new(FAKE), &["lines".into(), "1".into(), "0".into()], |_| {});
+  let second = runner.start(Path::new(FAKE), &["lines".into(), "1".into(), "0".into()], &[], |_| {});
   assert!(matches!(second, Err(StartError::Busy)), "{second:?}");
   assert!(runner.cancel());
   until(&rx, finished);
@@ -146,7 +161,7 @@ fn cancel_with_no_job_does_nothing() {
 #[test]
 fn a_missing_engine_is_a_spawn_error_and_leaves_the_runner_free() {
   let runner = JobRunner::default();
-  let err = runner.start(Path::new("/no/such/engine"), &[], |_| {});
+  let err = runner.start(Path::new("/no/such/engine"), &[], &[], |_| {});
   assert!(matches!(err, Err(StartError::Spawn(_))), "{err:?}");
   assert!(!runner.is_running());
 }

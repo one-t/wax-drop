@@ -39,6 +39,7 @@
 
 - [x] 5.1 Tool manifest (URLs + SHA-256 per platform/arch for yt-dlp, Deno, ffmpeg/ffprobe) and a downloader with progress, checksum verification and keep-previous-on-failure; verify with tests against a local file server, including a checksum mismatch
 - [x] 5.2 Daily `yt-dlp -U` before a sync, logged on failure; tool versions shown in Settings; verify by hand with an old pinned yt-dlp (built in the engine's `sync`, so the app's Sync screen and scheduler get it without app code; tool versions are in `doctor --json` for the Settings screen, which is task 6.9)
+- [x] 5.3 Wire the tools into the app (bug #34): at startup download whatever is missing into the app's tools folder with progress and a Retry on failure, and start every engine command with `AUTO_DJ_TOOLS_DIR`; exit 2 from the app never shows a `brew`/`winget` hint; verify in CI on macOS arm64, macOS x64 and Windows that the app fills an empty tools folder and the engine check then finds every tool there (macOS: the built `.app` with an empty app-data folder) (verified in PR #36's CI: all four tools installed with SHA-256 verified into an empty folder on all three runners, `doctor` then finds every tool there; the macOS `.app` filled `~/Library/Application Support/com.one-t.waxdrop/tools` with no quarantine flag; the existing-library run downloaded nothing)
 
 ## 6. Screens
 

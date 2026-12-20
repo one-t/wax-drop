@@ -486,6 +486,24 @@ def test_doctor_missing_ffmpeg(tmp_path, monkeypatch):
     assert data["ok"] is False and data["tools"]["ffmpeg"] == {**data["tools"]["ffmpeg"], "found": False, "path": None}
 
 
+def test_missing_tools_hint_from_the_app_never_says_brew(tmp_path, monkeypatch):
+    # Bug #34: run by the app (AUTO_DJ_TOOLS_DIR set), exit 2 must not tell people to use a terminal.
+    monkeypatch.setenv("AUTO_DJ_TOOLS_DIR", str(tmp_path / "empty-tools"))
+    with patch("shutil.which", return_value=None):
+        result = run("sync")
+    assert result.exit_code == 2
+    assert "brew" not in result.output and "winget" not in result.output
+    assert "Wax Drop couldn't get its download tools" in result.output.strip().splitlines()[-1]
+
+
+def test_missing_tools_hint_for_the_cli_still_says_how_to_install(monkeypatch):
+    monkeypatch.delenv("AUTO_DJ_TOOLS_DIR", raising=False)
+    with patch("shutil.which", return_value=None):
+        result = run("sync")
+    assert result.exit_code == 2
+    assert "Install with:" in result.output
+
+
 def test_exit_codes(env, tmp_path):
     env.playlist = _videos("aaaaaaaaaaa")
     assert run("sync").exit_code == 0

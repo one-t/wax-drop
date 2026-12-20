@@ -27,6 +27,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 wax-drop-jobs = { path = "jobs" }
 wax-drop-settings = { path = "settings" }
+wax-drop-tools = { path = "tools" }
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.56"
