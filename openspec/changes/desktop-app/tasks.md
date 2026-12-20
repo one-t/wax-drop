@@ -63,7 +63,7 @@
 - [x] 8.1 Tauri updater key pair (private key and password as GitHub Actions secrets, a copy in the owner's password manager; public key in the app config); verify a locally signed bundle verifies with the public key
 - [ ] 8.2 Tag-triggered workflow: pytest, freeze engine, build on the three runners, sign update bundles, publish a release with installers, `latest.json` and the guide; verify a `v0.2.0-rc1` tag produces all of them
 - [ ] 8.3 In-app update check at startup and daily, deferred while a job runs, relaunch after install; verify by updating rc1 to rc2 on both platforms with playlists and state kept (built: CI's `tauri dev` run on macOS and Windows gets a 9.9.9 offer from a local update server, accepts it during a real sync, waits for the sync, then refuses the tampered bundle. Updating rc1 to rc2 needs the first `v*` tags, which only the owner pushes)
-- [ ] 8.4 "How to open" guide (macOS 15+ and Windows 11, with screenshots) linked from release notes and the download page, attached as PDF, and opened by first-run's one-line note (#19); verify a non-technical tester installs from the Releases page unassisted
+- [ ] 8.4 "How to open" guide (macOS 15+ and Windows 11, with screenshots) linked from release notes and the download page, attached as PDF, and opened by first-run's one-line note (#19); verify a non-technical tester installs from the Releases page unassisted (built: `app/docs/how-to-open.md` with redrawn pictures; `packaging/guide.py` makes the release notes, which put each installer link next to its steps, and the PDF, both checked in the release dry run. The tester check needs the first `v*` tag, which only the owner pushes)
 
 ## 9. Integration checks
 

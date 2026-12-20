@@ -3,7 +3,8 @@ name: Release
 # Task 8.2 (design.md, decision 10). A `v*` tag builds Wax Drop on the three runners, signs the
 # update bundles with the updater key (GitHub secrets TAURI_SIGNING_PRIVATE_KEY and
 # TAURI_SIGNING_PRIVATE_KEY_PASSWORD) and publishes a GitHub release with the installers, the update
-# bundles and latest.json. Pull requests that touch the release files, and manual runs, do the same
+# bundles and latest.json. The release notes and the attached PDF come from the "How to open"
+# guide (packaging/guide.py, task 8.4). Pull requests that touch the release files, and manual runs, do the same
 # build as a dry run: version 0.2.0-rc1, signed with a throwaway key, nothing published.
 
 on:
@@ -13,6 +14,7 @@ on:
     paths:
       - .github/workflows/release.yml
       - packaging/**
+      - app/docs/**
       - app/src-tauri/tauri.conf.json
       - app/src-tauri/tauri.release.conf.json
   workflow_dispatch:
@@ -182,27 +184,18 @@ jobs:
             --notes "Wax Drop $v: https://github.com/$GITHUB_REPOSITORY/releases/tag/v$v"
           cat release/latest.json
           ls -la release
-      - name: Release notes
+      - name: Release notes and the How-to-open guide PDF
         run: |
-          {
-            echo "## Download"
-            echo
-            echo "- **Mac with Apple silicon (M1 or newer):** \`Wax.Drop_${VERSION}_aarch64.dmg\`"
-            echo "- **Mac with an Intel processor:** \`Wax.Drop_${VERSION}_x64.dmg\`"
-            echo "- **Windows 10 or 11:** \`Wax.Drop_${VERSION}_x64-setup.exe\`"
-            echo
-            if [ -f app/docs/how-to-open.md ]; then
-              echo "Wax Drop isn't signed by Apple or Microsoft yet, so your computer will warn you the first time."
-              echo "[How to open it](https://github.com/$GITHUB_REPOSITORY/blob/v$VERSION/app/docs/how-to-open.md)"
-            fi
-          } > notes.md
-          cat notes.md
+          python3 packaging/guide.py notes "$VERSION" "$GITHUB_REPOSITORY" notes.md
+          python3 packaging/guide.py pdf release/How-to-open-Wax-Drop.pdf
+          pdfinfo release/How-to-open-Wax-Drop.pdf 2>/dev/null || ls -la release/How-to-open-Wax-Drop.pdf
       - uses: actions/upload-artifact@v4
         if: github.ref_type != 'tag'
         with:
           name: dry-run-release
           path: |
             release/latest.json
+            release/How-to-open-Wax-Drop.pdf
             notes.md
           retention-days: 14
       - name: Publish the GitHub release
@@ -213,4 +206,4 @@ jobs:
           # Not a pre-release, even for -rc tags: the app's updater reads releases/latest, which
           # skips pre-releases.
           gh release create "$GITHUB_REF_NAME" --title "Wax Drop $VERSION" --notes-file notes.md --latest \
-            release/*.dmg release/*.app.tar.gz release/*-setup.exe release/latest.json
+            release/*.dmg release/*.app.tar.gz release/*-setup.exe release/latest.json release/How-to-open-Wax-Drop.pdf
