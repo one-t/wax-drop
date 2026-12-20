@@ -1,0 +1,12 @@
+[package]
+name = "wax-drop-scheduler"
+version = "0.1.0"
+description = "Wax Drop's daily background sync: when the next scheduled sync is due"
+license = "MIT"
+edition = "2024"
+rust-version = "1.92"
+publish = false
+
+[dependencies]
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+wax-drop-settings = { path = "../settings" }

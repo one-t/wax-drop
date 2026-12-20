@@ -192,9 +192,65 @@ fn settings_get(app: AppHandle) -> Result<AppSettings, String> {
 }
 
 /// Saves the app's own settings to `app.json` right away, so they survive a restart.
+/// `last_scheduled_run` belongs to the scheduler: the value on disk is kept, so a screen that
+/// loaded the settings before a scheduled sync can't make that sync run again.
 #[tauri::command]
-fn settings_set(app: AppHandle, settings: AppSettings) -> Result<(), String> {
-  wax_drop_settings::save(&settings_dir(&app)?, &settings).map_err(|e| e.to_string())
+fn settings_set(app: AppHandle, mut settings: AppSettings) -> Result<(), String> {
+  let dir = settings_dir(&app)?;
+  settings.last_scheduled_run = wax_drop_settings::load(&dir).last_scheduled_run;
+  wax_drop_settings::save(&dir, &settings).map_err(|e| e.to_string())
+}
+
+/// Daily background sync (task 7.1; design.md, decision 6): ticks at startup and then once a
+/// minute; `wax_drop_scheduler` decides whether a sync is due. Not started in the smoke walk
+/// (WAX_DROP_SMOKE), which runs its own jobs; CI checks it with WAX_DROP_SCHEDULER_SMOKE instead.
+fn start_scheduler(app: &AppHandle) {
+  if cfg!(debug_assertions) && std::env::var_os("WAX_DROP_SMOKE").is_some() {
+    return;
+  }
+  let smoke = cfg!(debug_assertions) && std::env::var_os("WAX_DROP_SCHEDULER_SMOKE").is_some();
+  let app = app.clone();
+  std::thread::spawn(move || {
+    use wax_drop_scheduler::{Scheduler, TICK, Tick};
+    let since = chrono::Local::now().timestamp();
+    let dir = loop {
+      match settings_dir(&app) {
+        Ok(dir) => break dir,
+        Err(e) => {
+          println!("scheduler: no settings folder yet: {e}");
+          std::thread::sleep(TICK);
+        }
+      }
+    };
+    let mut scheduler = Scheduler::new(dir, since);
+    for minute in 0u32.. {
+      let now = chrono::Local::now();
+      match scheduler.tick(&now, || start_job(&app, vec!["sync".into(), "--events".into()])) {
+        Tick::Started { save_error } => {
+          println!("scheduler: started the daily sync at {}", now.format("%Y-%m-%d %H:%M"));
+          if let Some(e) = save_error {
+            println!("scheduler: {e}");
+          }
+          if smoke {
+            // CI: wait for the scheduled sync to end, then quit.
+            while app.state::<JobRunner>().is_running() {
+              std::thread::sleep(std::time::Duration::from_secs(1));
+            }
+            println!("scheduler: daily sync finished");
+            app.exit(0);
+            return;
+          }
+        }
+        Tick::NotStarted(e) => println!("scheduler: daily sync is due but did not start: {e}"),
+        Tick::Off | Tick::Waiting => {}
+      }
+      if smoke && minute >= 5 {
+        eprintln!("scheduler: no daily sync started within 5 minutes");
+        std::process::exit(1);
+      }
+      std::thread::sleep(TICK);
+    }
+  });
 }
 
 /// Engine commands that run as jobs (they take the engine's job lock and support `--events`).
@@ -446,6 +502,7 @@ pub fn run() {
       managed_tools::ensure(app.handle());
       tray::create(app.handle())?;
       updates::start(app.handle());
+      start_scheduler(app.handle());
       #[cfg(debug_assertions)]
       start_smoke(app.handle());
       Ok(())
