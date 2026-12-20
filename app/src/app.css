@@ -127,7 +127,8 @@ h2 {
   color: var(--bad);
 }
 
-.tools {
+/* Search and filters above a list. */
+.toolbar {
   display: flex;
   gap: 10px;
   align-items: center;
@@ -257,8 +258,7 @@ table.data td:first-child {
 table.data tbody tr:first-child td {
   border-top: 0;
 }
-table.data tbody tr:hover,
-.row:hover {
+table.data tbody tr:hover {
   background: rgba(255, 255, 255, 0.025);
 }
 table.data td.z {

@@ -103,7 +103,7 @@
       </div>
     </div>
 
-    <div class="tools">
+    <div class="toolbar">
       <input class="search" type="search" placeholder="Find a playlist…" bind:value={query} data-home-search />
       <div class="seg" role="group" aria-label="Show">
         {#each filters as [id, name]}
@@ -183,6 +183,9 @@
   }
   .row:first-child {
     border-top: 0;
+  }
+  .row:hover {
+    background: rgba(255, 255, 255, 0.025);
   }
   .art {
     width: 32px;
