@@ -109,6 +109,8 @@ for (const [w, h] of [[1280, 800], [900, 700]]) {
         screenVScroll: shown.scrollHeight > shown.clientHeight,
         innerHScroll: over,
         badge: document.querySelector('[data-failed-badge]')?.textContent ?? null,
+        doctor: document.querySelector('[data-doctor]')?.getAttribute('data-doctor') ?? null,
+        engineText: /Engine check[\s\S]*"ok": true/.test(document.querySelector('[data-doctor]')?.innerText ?? ''),
         rows: shown.querySelectorAll('[data-home-row], [data-library-row]').length,
         first: shown.querySelector('[data-home-row], [data-library-row]')?.getAttribute('data-home-row') ?? shown.querySelector('[data-library-row]')?.getAttribute('data-library-row'),
         totals: shown.querySelector('[data-library-totals]')?.innerText.replace(/\s+/g, ' ') ?? null,
