@@ -211,13 +211,14 @@ tracks.
 The last `N` lines (default 50) of `sync.log`, and the last `N` entries of `errors.log`, newest last
 (Logs screen). Error lines (`[time] identifier: message`) are split up; `title` is set when the
 identifier is a tracked video. A line that does not match has `null` in every field but `message`. Missing logs give
-empty lists. Real output after two syncs:
+empty lists. The JSON is ASCII-only (`\u2713` for ✓): on Windows the engine's stdout is a cp1252
+pipe, which can't encode the log's ✓/✗. Real output after two syncs:
 
 ```
 {
   "sync": [
     "  Pending: 1",
-    "  ✓ Let's Play Team Fortress 2 [2010] - Spy [1/3] (25s)",
+    "  \u2713 Let's Play Team Fortress 2 [2010] - Spy [1/3] (25s)",
     "",
     "Downloaded 1 track(s)."
   ],

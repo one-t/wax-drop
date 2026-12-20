@@ -759,7 +759,8 @@ def tracks(playlist_url, as_json):
 def logs(follow, lines, as_json):
     """Show sync and error logs."""
     if as_json:
-        _print_json(_logs_json(lines))
+        # ASCII-escaped: on Windows stdout is a cp1252 pipe that can't encode the log's ✓/✗.
+        click.echo(json.dumps(_logs_json(lines), indent=2))
         return
     if follow:
         if not SYNC_LOG.exists():

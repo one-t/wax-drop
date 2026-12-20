@@ -534,6 +534,8 @@ def test_logs_json(env, tmp_path):
             f.write("not a log line\n")
         data = json.loads(run("logs", "--json").stdout)
         assert data["sync"][0].startswith("--- Sync started ")
+        assert any("✗" in line for line in data["sync"])
+        assert run("logs", "--json").stdout.isascii()  # Windows pipes are cp1252, not UTF-8
         failed, odd = data["errors"]
         assert failed["track"] == "bad00000000" and failed["title"] == "Broken Tune"
         assert failed["message"] == "Video unavailable" and failed["time"].startswith("20")
