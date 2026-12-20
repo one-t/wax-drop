@@ -605,8 +605,30 @@ def _redownload(db: StateDB, row, url: str, label: str, folder: Path) -> tuple[b
 
 @main.command()
 @click.option("--playlist", "playlist_label", default=None, help="Playlist label to retry (default: all)")
-def retry(playlist_label):
+@click.option("--url", "playlist_url", default=None, help="Only this playlist (by URL)")
+@click.option("--ids", default=None, help="Only these video IDs, comma-separated")
+@click.option("--json", "as_json", is_flag=True, help="Print {\"reset\": N} as JSON")
+def retry(playlist_label, playlist_url, ids, as_json):
     """Reset failed downloads to pending."""
+    if playlist_url or ids is not None or as_json:
+        if playlist_label:
+            click.echo("Error: --playlist can't be combined with --url, --ids or --json.", err=True)
+            sys.exit(EXIT_USAGE)
+        config = _load_config_or_exit(require_playlists=False)
+        db = StateDB()
+        if playlist_url:
+            index = configedit.find_playlist(
+                {"playlist": [{"url": p.url} for p in config.playlists]}, playlist_url)
+            if index is not None:
+                playlist_url = config.playlists[index].url
+        video_ids = [i.strip() for i in ids.split(",") if i.strip()] if ids is not None else None
+        reset = db.reset_failed(playlist_url, video_ids)
+        if as_json:
+            _print_json({"reset": reset})
+        else:
+            click.echo(f"Reset {reset} failed track(s) to pending. Run 'auto-dj sync' to download them.")
+        return
+
     config = _load_config_or_exit()
     db = StateDB()
 

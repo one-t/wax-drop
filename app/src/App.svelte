@@ -1,5 +1,6 @@
 <script lang="ts">
   import Home from './Home.svelte'
+  import Library from './Library.svelte'
   import Playlists from './Playlists.svelte'
   import Setup from './Setup.svelte'
   import Sync from './Sync.svelte'
@@ -14,6 +15,7 @@
   const screens = [
     ['home', 'Home'],
     ['sync', 'Sync'],
+    ['library', 'Library'],
     ['playlists', 'Playlists'],
   ] as const
   let screen = $state<(typeof screens)[number][0]>('home')
@@ -61,6 +63,7 @@
     </nav>
     <div class="screen" hidden={screen !== 'home'}><Home {justSetUp} {refresh} onSync={syncFromHome} /></div>
     <div class="screen" hidden={screen !== 'sync'}><Sync /></div>
+    <div class="screen" hidden={screen !== 'library'}><Library {refresh} onSync={syncFromHome} /></div>
     <div class="screen" hidden={screen !== 'playlists'}><Playlists onChange={() => refresh++} /></div>
   </div>
 {/if}

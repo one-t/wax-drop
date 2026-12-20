@@ -45,7 +45,7 @@
 - [ ] 6.1 First-run setup: unsigned-app help, music folder picker, DJay Pro steps, first playlist, launch-at-login, CLI-schedule detection and replacement, existing-library migration path; verify both the new-user and existing-library flows by hand (built: CI walks both flows on macOS and Windows, including replacing a real CLI schedule; the hand check on a Mac and a Windows PC is a `needs-mat` issue. Launch at login is saved here and registered with the OS in 7.2)
 - [x] 6.2 Playlists: add (probe, suggested label), edit label/max tracks, remove (files kept); verify invalid-URL and duplicate errors show
 - [x] 6.3 Sync: start, live per-track rows, remaining count, cancel, summary; verify against a real playlist and a cancel mid-run (verified locally against real YouTube in the dev frontend with the real engine; CI's tauri dev smoke cancels a real sync on macOS and Windows)
-- [ ] 6.4 Library: per-playlist counts, failed list with last error, retry all/selected; verify retry of a selection only affects it
+- [x] 6.4 Library: per-playlist counts, failed list with last error, retry all/selected; verify retry of a selection only affects it (engine: `retry --url --ids --json`, tested; CI's existing-library smoke retries 2 of 3 failed tracks on macOS and Windows and checks only those 2 are pending)
 - [ ] 6.5 Track list: search, status, date, reveal in Finder/Explorer, re-download; verify search filtering with a component test
 - [ ] 6.6 Logs: sync and error logs, live during a sync, errors-only filter; verify by hand during a sync
 - [ ] 6.7 Prune: orphan list with selection and one confirmation with the count; verify only the selected files are deleted

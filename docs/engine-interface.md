@@ -146,6 +146,19 @@ $ auto-dj redownload RlJy2Kt8Be0 --json
 
 On failure: `"ok": false, "cancelled": false, "message": "<yt-dlp's error>"`.
 
+### `auto-dj retry [--url URL] [--ids ID,...] --json`
+
+Sets failed tracks back to `pending` so the next sync downloads them. `--url` limits it to one
+playlist, `--ids` to those videos; only tracks that are `failed` change. Without either, every
+failed track is reset. Not a job: no lock. (`--playlist LABEL` without `--json` is the older CLI form.)
+
+```
+$ auto-dj retry --url "https://www.youtube.com/playlist?list=PLBB231211A4F62143" --ids ccccccccccc,ddddddddddd --json
+{
+  "reset": 2
+}
+```
+
 ## Queries (read-only, no lock)
 
 ### `auto-dj status --json`
