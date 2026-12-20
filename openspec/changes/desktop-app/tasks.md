@@ -42,7 +42,7 @@
 
 ## 6. Screens
 
-- [ ] 6.1 First-run setup: unsigned-app help, music folder picker, DJay Pro steps, first playlist, launch-at-login, CLI-schedule detection and replacement, existing-library migration path; verify both the new-user and existing-library flows by hand
+- [ ] 6.1 First-run setup: unsigned-app help, music folder picker, DJay Pro steps, first playlist, launch-at-login, CLI-schedule detection and replacement, existing-library migration path; verify both the new-user and existing-library flows by hand (built: CI walks both flows on macOS and Windows, including replacing a real CLI schedule; the hand check on a Mac and a Windows PC is a `needs-mat` issue. Launch at login is saved here and registered with the OS in 7.2)
 - [ ] 6.2 Playlists: add (probe, suggested label), edit label/max tracks, remove (files kept); verify invalid-URL and duplicate errors show
 - [ ] 6.3 Sync: start, live per-track rows, remaining count, cancel, summary; verify against a real playlist and a cancel mid-run
 - [ ] 6.4 Library: per-playlist counts, failed list with last error, retry all/selected; verify retry of a selection only affects it

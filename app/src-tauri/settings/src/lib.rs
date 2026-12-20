@@ -26,11 +26,13 @@ pub struct AppSettings {
   pub launch_at_login: bool,
   /// When the scheduler last started a daily sync (Unix seconds); `None` before the first one.
   pub last_scheduled_run: Option<i64>,
+  /// Whether first-run setup was finished; until then the app opens on the setup screen.
+  pub setup_done: bool,
 }
 
 impl Default for AppSettings {
   fn default() -> Self {
-    AppSettings { daily_sync: true, sync_hour: 3, launch_at_login: true, last_scheduled_run: None }
+    AppSettings { daily_sync: true, sync_hour: 3, launch_at_login: true, last_scheduled_run: None, setup_done: false }
   }
 }
 

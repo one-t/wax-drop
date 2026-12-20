@@ -11,7 +11,13 @@ fn temp_dir(name: &str) -> PathBuf {
 }
 
 fn changed() -> AppSettings {
-  AppSettings { daily_sync: false, sync_hour: 21, launch_at_login: false, last_scheduled_run: Some(1_766_000_000) }
+  AppSettings {
+    daily_sync: false,
+    sync_hour: 21,
+    launch_at_login: false,
+    last_scheduled_run: Some(1_766_000_000),
+    setup_done: true,
+  }
 }
 
 #[test]
@@ -20,6 +26,7 @@ fn missing_file_gives_defaults() {
   let s = load(&dir);
   assert_eq!(s, AppSettings::default());
   assert!(s.daily_sync && s.launch_at_login);
+  assert!(!s.setup_done);
   assert_eq!(s.sync_hour, 3);
   assert_eq!(s.last_scheduled_run, None);
 }
@@ -56,6 +63,7 @@ fn file_is_readable_json_with_the_documented_keys() {
   assert_eq!(v["sync_hour"], 21);
   assert_eq!(v["launch_at_login"], false);
   assert_eq!(v["last_scheduled_run"], 1_766_000_000);
+  assert_eq!(v["setup_done"], true);
   fs::remove_dir_all(&dir).unwrap();
 }
 

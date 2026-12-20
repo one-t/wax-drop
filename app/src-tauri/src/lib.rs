@@ -35,17 +35,7 @@ fn engine_doctor(app: AppHandle) -> Result<String, String> {
 }
 
 fn run_doctor(app: &AppHandle) -> Result<String, String> {
-  let mut cmd = Command::new(engine_path(app)?);
-  cmd.args(["doctor", "--json"]);
-  #[cfg(windows)]
-  {
-    use std::os::windows::process::CommandExt;
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    cmd.creation_flags(CREATE_NO_WINDOW);
-  }
-  let out = cmd
-    .output()
-    .map_err(|e| format!("could not start the engine: {e}"))?;
+  let out = run_engine(app, &["doctor", "--json"])?;
   let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
   match out.status.code() {
     Some(0) | Some(2) if !stdout.trim().is_empty() => Ok(stdout),
@@ -54,6 +44,95 @@ fn run_doctor(app: &AppHandle) -> Result<String, String> {
       String::from_utf8_lossy(&out.stderr).trim()
     )),
   }
+}
+
+/// Runs one engine command to completion (no console window on Windows) and returns its output.
+fn run_engine<S: AsRef<std::ffi::OsStr>>(app: &AppHandle, args: &[S]) -> Result<std::process::Output, String> {
+  let mut cmd = Command::new(engine_path(app)?);
+  cmd.args(args);
+  #[cfg(windows)]
+  {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    cmd.creation_flags(CREATE_NO_WINDOW);
+  }
+  cmd.output().map_err(|e| format!("could not start the engine: {e}"))
+}
+
+/// Engine commands the screens may run directly: queries and config edits that finish quickly and
+/// take no job lock (design.md, decision 4: the engine does every write to config and state).
+const QUERY_COMMANDS: &[&[&str]] = &[
+  &["status"],
+  &["tracks"],
+  &["config", "show"],
+  &["config", "set"],
+  &["playlist", "probe"],
+  &["playlist", "add"],
+  &["playlist", "edit"],
+  &["playlist", "remove"],
+  &["schedule", "status"],
+  &["schedule", "remove"],
+];
+
+#[derive(Serialize)]
+struct EngineOutput {
+  code: Option<i32>,
+  stdout: String,
+  stderr: String,
+}
+
+/// Runs a query or config command (e.g. `["status", "--json"]`) and returns its exit code and
+/// output; the screen decides what a non-zero exit means (see docs/engine-interface.md).
+#[tauri::command(async)]
+fn engine_run(app: AppHandle, args: Vec<String>) -> Result<EngineOutput, String> {
+  if !QUERY_COMMANDS.iter().any(|prefix| args.len() >= prefix.len() && prefix.iter().zip(&args).all(|(p, a)| p == a)) {
+    return Err(format!("not an engine query: {args:?}"));
+  }
+  let out = run_engine(&app, &args)?;
+  Ok(EngineOutput {
+    code: out.status.code(),
+    stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
+    stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+  })
+}
+
+#[derive(Serialize)]
+struct AppInfo {
+  /// `macos`, `windows` or `linux`: which install and DJay Pro steps to show.
+  os: &'static str,
+  /// The suggested music folder for a new user: `Music/Wax Drop` in the user's music folder.
+  default_music_folder: String,
+}
+
+#[tauri::command]
+fn app_info(app: AppHandle) -> AppInfo {
+  let music = app
+    .path()
+    .audio_dir()
+    .or_else(|_| app.path().home_dir().map(|h| h.join("Music")))
+    .unwrap_or_else(|_| PathBuf::from("Music"));
+  AppInfo { os: std::env::consts::OS, default_music_folder: music.join("Wax Drop").display().to_string() }
+}
+
+/// Opens the system folder picker; `None` when the user cancels.
+#[tauri::command(async)]
+fn pick_folder(app: AppHandle, start: Option<String>) -> Option<String> {
+  use tauri_plugin_dialog::DialogExt;
+  let mut dialog = app.dialog().file().set_title("Choose the music folder");
+  if let Some(start) = start.map(PathBuf::from).filter(|p| p.is_dir()) {
+    dialog = dialog.set_directory(start);
+  }
+  dialog.blocking_pick_folder().and_then(|p| p.into_path().ok()).map(|p| p.display().to_string())
+}
+
+/// Creates the music folder (and its parents) if it does not exist yet.
+#[tauri::command]
+fn make_folder(path: String) -> Result<(), String> {
+  let path = PathBuf::from(path.trim());
+  if !path.is_absolute() {
+    return Err("Please choose a full folder path.".into());
+  }
+  std::fs::create_dir_all(&path).map_err(|e| format!("Could not create {}: {e}", path.display()))
 }
 
 /// The engine's settings folder (`paths.home` in `doctor --json`; design.md, decision 8). The app
@@ -211,6 +290,26 @@ fn smoke_report(app: AppHandle, text: String) {
       SECOND_INSTANCE_SEEN.load(Ordering::SeqCst),
       visible(&app) == Some(true)
     );
+    // Settings (task 4.4): save known values; CI's next start with this folder must load them.
+    // What setup saved is printed first (task 6.1: launch at login on, setup done).
+    match settings_dir(&app) {
+      Ok(dir) => {
+        let after_setup = wax_drop_settings::load(&dir);
+        println!("WAX_DROP_SETTINGS: after setup {}", serde_json::to_string(&after_setup).unwrap_or_default());
+        let saved = AppSettings {
+          daily_sync: false,
+          sync_hour: 21,
+          launch_at_login: false,
+          last_scheduled_run: Some(1_766_000_000),
+          setup_done: true,
+        };
+        match wax_drop_settings::save(&dir, &saved) {
+          Ok(()) => println!("WAX_DROP_SETTINGS: saved {}", serde_json::to_string(&saved).unwrap_or_default()),
+          Err(e) => println!("WAX_DROP_SETTINGS: save failed: {e}"),
+        }
+      }
+      Err(e) => println!("WAX_DROP_SETTINGS: no settings folder: {e}"),
+    }
     app.exit(0);
   });
 }
@@ -228,26 +327,23 @@ fn start_smoke(app: &AppHandle) {
   }
   let app = app.clone();
   std::thread::spawn(move || {
-    // Settings (task 4.4): print what app.json held at start, then save known values. CI starts
-    // the app again with the same settings folder and expects to load exactly those values.
+    // Settings (task 4.4): print what app.json held at start. The known values are saved at the
+    // end (smoke_report); CI starts the app again with the same settings folder and expects them.
     match settings_dir(&app) {
       Ok(dir) => {
         let loaded = wax_drop_settings::load(&dir);
         println!("WAX_DROP_SETTINGS: loaded {}", serde_json::to_string(&loaded).unwrap_or_default());
-        let saved = AppSettings {
-          daily_sync: false,
-          sync_hour: 21,
-          launch_at_login: false,
-          last_scheduled_run: Some(1_766_000_000),
-        };
-        match wax_drop_settings::save(&dir, &saved) {
-          Ok(()) => println!("WAX_DROP_SETTINGS: saved {}", serde_json::to_string(&saved).unwrap_or_default()),
-          Err(e) => println!("WAX_DROP_SETTINGS: save failed: {e}"),
-        }
       }
       Err(e) => println!("WAX_DROP_SETTINGS: no settings folder: {e}"),
     }
-    for tick in 0..120 {
+    // First-run setup (task 6.1): src/smoke.ts (dev builds) walks through the setup screens,
+    // using this folder as the music folder.
+    let music = std::env::temp_dir().join("wax-drop-smoke-music");
+    let drive_setup = format!(
+      "window.__waxSmoke && window.__waxSmoke({})",
+      serde_json::to_string(&music.display().to_string()).unwrap_or_default()
+    );
+    for tick in 0..240 {
       std::thread::sleep(std::time::Duration::from_secs(1));
       if SMOKE_REPORTED.load(Ordering::SeqCst) {
         // The tray checks in smoke_report take at most ~30 s more.
@@ -260,6 +356,7 @@ fn start_smoke(app: &AppHandle) {
             "window.__TAURI_INTERNALS__.invoke('smoke_note', { line: 'page: ' + document.body.innerText.slice(0, 300) })",
           );
         }
+        let _ = window.eval(&drive_setup);
         let _ = window.eval(
           "if (document.querySelector('[data-job-finished]')) \
              window.__TAURI_INTERNALS__.invoke('smoke_report', { text: document.body.innerText }); \
@@ -304,6 +401,10 @@ pub fn run() {
   #[cfg(debug_assertions)]
   let builder = builder.invoke_handler(tauri::generate_handler![
     engine_doctor,
+    engine_run,
+    app_info,
+    pick_folder,
+    make_folder,
     job_start,
     job_cancel,
     settings_get,
@@ -312,7 +413,17 @@ pub fn run() {
     smoke_note
   ]);
   #[cfg(not(debug_assertions))]
-  let builder = builder.invoke_handler(tauri::generate_handler![engine_doctor, job_start, job_cancel, settings_get, settings_set]);
+  let builder = builder.invoke_handler(tauri::generate_handler![
+    engine_doctor,
+    engine_run,
+    app_info,
+    pick_folder,
+    make_folder,
+    job_start,
+    job_cancel,
+    settings_get,
+    settings_set
+  ]);
   builder
     .build(tauri::generate_context!())
     .expect("error while running Wax Drop")
