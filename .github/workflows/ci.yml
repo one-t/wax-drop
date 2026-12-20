@@ -223,8 +223,8 @@ jobs:
           grep -q 'logs: after sync: .*Sync started.*Playlist: TF2 Smoke' tauri-dev.log
           # Prune screen (task 6.7): the new playlist has nothing to clean up.
           grep -q 'prune: list: .*Nothing to clean up' tauri-dev.log
-          # Fix cover art (task 6.8): it runs before the real sync below, so no MP3 exists yet.
-          grep -q 'fix-art: result: No downloaded MP3s to check yet' tauri-dev.log
+          # Fix cover art (task 6.8): the card is on the Library screen (run in the existing library).
+          grep -q 'fix-art: card: Cover art .*Fix cover art' tauri-dev.log
           grep -q 'Sync started' "$AUTO_DJ_HOME/sync.log"
           exe=../dist/auto-dj/auto-dj
           if [ "$RUNNER_OS" = Windows ]; then exe=../dist/auto-dj/auto-dj.exe; fi

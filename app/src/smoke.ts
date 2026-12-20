@@ -257,8 +257,9 @@ function pruneScreen() {
   }
 }
 
-// Fix cover art (task 6.8, Library screen), after Prune. Existing library: CI writes a real MP3
-// without art for a real video in the playlist (art added) next to the fake "echo mp3" files (fail).
+// Fix cover art (task 6.8, Library screen), after Prune, in the existing library only: CI writes a
+// real MP3 without art for a real video in the playlist (art added) next to the fake "echo mp3"
+// files (fail). The new-user walk skips it, so its Sync screen still shows the dry-run sync.
 let fa = 'nav'
 
 function fixArtScreen() {
@@ -271,7 +272,12 @@ function fixArtScreen() {
   }
   switch (fa) {
     case 'nav':
-      if (click('[data-nav="library"]')) fa = 'start'
+      if (click('[data-nav="library"]')) fa = 'card'
+      break
+    case 'card':
+      if (!find('[data-library-row]')) break
+      note(`fix-art: card: ${text(find('[data-fix-art-card]')!)}`)
+      fa = find('[data-library-row="Existing TF2"]') ? 'start' : 'done'
       break
     case 'start':
       // Disabled while another job runs; tried again every tick.
