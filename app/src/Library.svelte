@@ -4,7 +4,7 @@
   // tracks become pending and download on the next sync.
   import { engineJson, type ConfigShow, type PlaylistStatus } from './engine'
   import { job } from './job.svelte'
-  import { failedByPlaylist, retryAllCommands, retryCommands, trackKey, type Track } from './library'
+  import { failedByPlaylist, retryAllCommands, retryCommands, runRetry, trackKey, type Track } from './library'
 
   let { refresh = 0, onSync }: { refresh?: number; onSync: () => void } = $props()
 
@@ -63,11 +63,9 @@
     result = ''
     retryError = ''
     try {
-      let reset = 0
-      for (const args of commands) reset += (await engineJson<{ reset: number }>(args)).reset
-      result = reset === 1 ? '1 track will download on the next sync.' : `${reset} tracks will download on the next sync.`
+      // The notice appears together with the reloaded list, never before it.
+      result = await runRetry(commands, (args) => engineJson<{ reset: number }>(args), load)
       selected = new Set()
-      await load()
     } catch (e) {
       retryError = message(e)
     } finally {

@@ -19,6 +19,8 @@ export type TrackRow = {
 export type RunSummary = { downloaded: number; failed: number; enumeration_errors: number; cancelled: boolean }
 
 export type SyncView = {
+  /** The engine command of this job: `sync`, or `redownload` from the Track list (task 6.5). */
+  command: string
   running: boolean
   /** Cancel was asked for and the job has not finished yet. */
   cancelling: boolean
@@ -34,6 +36,8 @@ export type SyncView = {
   end: Extract<JobEvent, { kind: 'finished' }> | null
   /** stderr lines (human output and errors), for the details view. */
   log: string[]
+  /** stdout lines that are not events, e.g. the `--json` result of `redownload`. */
+  output: string[]
   /** Why the last Sync now did not start (e.g. another job is running). */
   startError: string
 }
@@ -42,6 +46,7 @@ const LOG_LINES = 500
 
 export function newSyncView(): SyncView {
   return {
+    command: 'sync',
     running: false,
     cancelling: false,
     playlists: 0,
@@ -53,6 +58,7 @@ export function newSyncView(): SyncView {
     summary: null,
     end: null,
     log: [],
+    output: [],
     startError: '',
   }
 }
@@ -64,8 +70,21 @@ export function remaining(v: SyncView): number {
 }
 
 /** Clears the view for a new job and marks it running. */
-export function startView(v: SyncView): void {
-  Object.assign(v, newSyncView(), { running: true })
+export function startView(v: SyncView, command = 'sync'): void {
+  Object.assign(v, newSyncView(), { command, running: true })
+}
+
+export type RedownloadResult = { ok: boolean; label?: string; path?: string; message?: string }
+
+/** The result `redownload --json` printed, once that job has finished (null otherwise). */
+export function redownloadResult(v: SyncView): RedownloadResult | null {
+  if (v.command !== 'redownload' || !v.end) return null
+  try {
+    return JSON.parse(v.output.join('\n')) as RedownloadResult
+  } catch {
+    const last = v.log.filter((l) => l.trim()).pop()
+    return { ok: false, message: last?.replace(/^Error:\s*/, '') || `The re-download stopped with exit code ${v.end.code}.` }
+  }
 }
 
 /** Applies one job event to the view (mutates it, so a Svelte `$state` proxy updates in place). */
@@ -90,6 +109,7 @@ export function applyJobEvent(v: SyncView, event: JobEvent): void {
     e = JSON.parse(event.line)
   } catch {
     v.log.push(event.line)
+    v.output.push(event.line)
     return
   }
   const str = (k: string) => String(e[k] ?? '')

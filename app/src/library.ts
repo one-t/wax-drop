@@ -37,6 +37,21 @@ export function retryCommands(tracks: Track[], selected: Set<string>): string[][
   return [...ids].map(([url, list]) => ['retry', '--url', url, '--ids', list.join(','), '--json'])
 }
 
+/**
+ * Runs the retry commands, then waits for `reload` before returning the notice text, so the
+ * notice never shows while the reset tracks are still listed as failed.
+ */
+export async function runRetry(
+  commands: string[][],
+  run: (args: string[]) => Promise<{ reset: number }>,
+  reload: () => Promise<void>,
+): Promise<string> {
+  let reset = 0
+  for (const args of commands) reset += (await run(args)).reset
+  await reload()
+  return reset === 1 ? '1 track will download on the next sync.' : `${reset} tracks will download on the next sync.`
+}
+
 /** Retry all = every failed track that is listed (tracks of removed playlists are not shown). */
 export const retryAllCommands = (tracks: Track[]) =>
   retryCommands(tracks, new Set(tracks.filter((t) => t.status === 'failed').map(trackKey)))

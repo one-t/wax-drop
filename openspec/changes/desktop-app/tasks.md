@@ -46,7 +46,7 @@
 - [x] 6.2 Playlists: add (probe, suggested label), edit label/max tracks, remove (files kept); verify invalid-URL and duplicate errors show
 - [x] 6.3 Sync: start, live per-track rows, remaining count, cancel, summary; verify against a real playlist and a cancel mid-run (verified locally against real YouTube in the dev frontend with the real engine; CI's tauri dev smoke cancels a real sync on macOS and Windows)
 - [x] 6.4 Library: per-playlist counts, failed list with last error, retry all/selected; verify retry of a selection only affects it (engine: `retry --url --ids --json`, tested; CI's existing-library smoke retries 2 of 3 failed tracks on macOS and Windows and checks only those 2 are pending)
-- [ ] 6.5 Track list: search, status, date, reveal in Finder/Explorer, re-download; verify search filtering with a component test
+- [x] 6.5 Track list: search, status, date, reveal in Finder/Explorer, re-download; verify search filtering with a component test (component test mounts the screen in jsdom; re-download runs the engine's `redownload` job right away rather than waiting for the next sync, old file kept until the new one is complete; verified locally against real YouTube, and CI's existing-library smoke searches, reveals a file and checks a failed re-download keeps it on macOS and Windows)
 - [ ] 6.6 Logs: sync and error logs, live during a sync, errors-only filter; verify by hand during a sync
 - [ ] 6.7 Prune: orphan list with selection and one confirmation with the count; verify only the selected files are deleted
 - [ ] 6.8 Fix cover art with progress and result; verify on files with art removed
