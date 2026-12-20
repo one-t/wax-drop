@@ -1,0 +1,18 @@
+[package]
+name = "wax-drop-updater-key"
+version = "0.1.0"
+description = "Checks Wax Drop update signatures against the updater public key in tauri.conf.json"
+license = "MIT"
+edition = "2024"
+rust-version = "1.92"
+publish = false
+
+[dependencies]
+# The same verifier tauri-plugin-updater uses inside the app.
+minisign-verify = "0.2"
+base64 = "0.22"
+serde_json = "1"
+
+[[bin]]
+name = "verify-update-sig"
+path = "src/main.rs"

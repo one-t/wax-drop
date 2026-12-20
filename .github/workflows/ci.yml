@@ -74,6 +74,9 @@ jobs:
       - name: Tool downloader tests (task 5.1, local file server, checksum mismatch)
         working-directory: app/src-tauri
         run: cargo test -p wax-drop-tools
+      - name: Updater key tests (task 8.1, locally signed bundle verifies with the app's public key)
+        working-directory: app/src-tauri
+        run: cargo test -p wax-drop-updater-key
       - name: Real tool downloads from the manifest run on this OS (task 5.1)
         working-directory: app/src-tauri
         env:

@@ -59,7 +59,7 @@
 
 ## 8. Releases and distribution
 
-- [ ] 8.1 Tauri updater key pair (private key and password as GitHub Actions secrets, a copy in the owner's password manager; public key in the app config); verify a locally signed bundle verifies with the public key
+- [x] 8.1 Tauri updater key pair (private key and password as GitHub Actions secrets, a copy in the owner's password manager; public key in the app config); verify a locally signed bundle verifies with the public key
 - [ ] 8.2 Tag-triggered workflow: pytest, freeze engine, build on the three runners, sign update bundles, publish a release with installers, `latest.json` and the guide; verify a `v0.2.0-rc1` tag produces all of them
 - [ ] 8.3 In-app update check at startup and daily, deferred while a job runs, relaunch after install; verify by updating rc1 to rc2 on both platforms with playlists and state kept
 - [ ] 8.4 "How to open" guide (macOS 15+ and Windows 11, with screenshots) linked from release notes, attached as PDF and bundled into first-run; verify a non-technical tester installs from the Releases page unassisted
