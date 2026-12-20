@@ -258,10 +258,17 @@ jobs:
           # Prune screen (task 6.7): four orphaned MP3s listed; two are ticked, one confirmation
           # states the count, and only those two files are deleted.
           grep 'setup: prune:' tauri-dev-existing.log
-          grep -q 'prune: list: .*Existing TF2.*Title aaaaaaaaaaa.mp3.*bbbbbbbbbbb_Title bbbbbbbbbbb.mp3.*yyyyyyyyyyy_Removed Y.mp3.*zzzzzzzzzzz_Removed Z.mp3' tauri-dev-existing.log
+          # (File order differs: Windows sorts names without regard to case.)
+          grep 'prune: list: .*Select all (4) Existing TF2' tauri-dev-existing.log > prune-list.txt
+          grep 'prune: after: .*Select all (2) Existing TF2' tauri-dev-existing.log > prune-after.txt
+          for f in 'Title aaaaaaaaaaa.mp3' 'bbbbbbbbbbb_Title bbbbbbbbbbb.mp3' 'yyyyyyyyyyy_Removed Y.mp3' 'zzzzzzzzzzz_Removed Z.mp3'; do
+            grep -qF "$f" prune-list.txt
+          done
           grep -q 'prune: asks: Delete 2 files from your music folder?' tauri-dev-existing.log
           grep -q 'prune: result: Deleted 2 files\.' tauri-dev-existing.log
-          grep -q 'prune: after: .*Title aaaaaaaaaaa.mp3.*bbbbbbbbbbb_Title bbbbbbbbbbb.mp3' tauri-dev-existing.log
+          for f in 'Title aaaaaaaaaaa.mp3' 'bbbbbbbbbbb_Title bbbbbbbbbbb.mp3'; do
+            grep -qF "$f" prune-after.txt
+          done
           if grep 'prune: after:' tauri-dev-existing.log | grep -q 'Removed Y\|Removed Z'; then echo 'pruned files still listed'; exit 1; fi
           test ! -e "$RUNNER_TEMP/existing-music/Existing TF2/yyyyyyyyyyy_Removed Y.mp3"
           test ! -e "$RUNNER_TEMP/existing-music/Existing TF2/zzzzzzzzzzz_Removed Z.mp3"
