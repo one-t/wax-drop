@@ -39,7 +39,9 @@ export type SyncView = {
   /** stdout lines that are not events, e.g. the `--json` result of `redownload`. */
   output: string[]
   /** Per-file results of a `prune` (task 6.7) or `fix-art` job: `item_done` / `item_failed`. */
-  items: { path: string; ok: boolean; message?: string }[]
+  items: { path: string; ok: boolean; message?: string; updated?: boolean }[]
+  /** Files a `fix-art` job checks (`job_started`), for its progress (task 6.8). */
+  total: number
   /** The `job_finished` event of a `prune` or `fix-art` job, once it has arrived. */
   finished: Record<string, unknown> | null
   /** Why the last Sync now did not start (e.g. another job is running). */
@@ -64,6 +66,7 @@ export function newSyncView(): SyncView {
     log: [],
     output: [],
     items: [],
+    total: 0,
     finished: null,
     startError: '',
   }
@@ -165,8 +168,11 @@ export function applyJobEvent(v: SyncView, event: JobEvent): void {
         cancelled: e.cancelled === true,
       }
       break
+    case 'job_started':
+      v.total = num('total')
+      break
     case 'item_done':
-      v.items.push({ path: str('path'), ok: true })
+      v.items.push({ path: str('path'), ok: true, updated: e.updated === true })
       break
     case 'item_failed':
       v.items.push({ path: str('path'), ok: false, message: str('message') })

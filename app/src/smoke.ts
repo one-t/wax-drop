@@ -257,6 +257,39 @@ function pruneScreen() {
   }
 }
 
+// Fix cover art (task 6.8, Library screen), after Prune. Existing library: CI writes a real MP3
+// without art for a real video in the playlist (art added) next to the fake "echo mp3" files (fail).
+let fa = 'nav'
+
+function fixArtScreen() {
+  const error = find('[data-art-error]')
+  if (error) {
+    // Move on so the walk (and CI) doesn't hang; the CI greps then fail on the missing notes.
+    once('art-error', `fix-art: start failed: ${text(error)}`)
+    fa = 'done'
+    return
+  }
+  switch (fa) {
+    case 'nav':
+      if (click('[data-nav="library"]')) fa = 'start'
+      break
+    case 'start':
+      // Disabled while another job runs; tried again every tick.
+      if (click('[data-fix-art]')) fa = 'wait'
+      break
+    case 'wait': {
+      const progress = find('[data-art-progress]')
+      if (progress) once('art-progress', `fix-art: progress: ${text(progress)}`)
+      const result = find('[data-art-result]')
+      if (result) {
+        note(`fix-art: result: ${text(result)}`)
+        fa = 'done'
+      }
+      break
+    }
+  }
+}
+
 // Playlists screen (task 6.2), after setup. New user (TF2 added in setup): an invalid link and the
 // already-added playlist are refused, then TF2 is renamed and limited to 5 videos. Existing
 // library ("Existing TF2"): the playlist is removed after the confirmation. Then the Sync screen
@@ -269,6 +302,7 @@ function playlistsScreen() {
   if (tr !== 'done') return tracksScreen()
   if (lg !== 'done') return logsScreen()
   if (pr !== 'done') return pruneScreen()
+  if (fa !== 'done') return fixArtScreen()
   const error = find(add + '[data-playlist-error]')
   const rowError = find('[data-row-error]')
   if (rowError) once(`row-error:${pl}`, `playlists: ${pl} failed: ${text(rowError)}`)

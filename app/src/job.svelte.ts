@@ -44,6 +44,18 @@ export async function startPrune(args: string[]): Promise<void> {
   }
 }
 
+/** Embeds missing cover art into the downloaded MP3s (Library screen, task 6.8). */
+export async function startFixArt(): Promise<void> {
+  if (job.running) return
+  startView(job, 'fix-art')
+  try {
+    await invoke('job_start', { args: ['fix-art', '--events'] })
+  } catch (e) {
+    job.running = false
+    job.startError = String(e) === 'another job is running' ? 'Another job is running. Try again when it has finished.' : String(e)
+  }
+}
+
 /** Asks the running job to stop: no new downloads start, running ones stop. */
 export async function cancelJob(): Promise<void> {
   if (await invoke<boolean>('job_cancel')) job.cancelling = true

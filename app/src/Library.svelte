@@ -3,6 +3,7 @@
   // the failed tracks with their last error, and retry of all or selected failed tracks. Retried
   // tracks become pending and download on the next sync.
   import { engineJson, type ConfigShow, type PlaylistStatus } from './engine'
+  import FixArt from './FixArt.svelte'
   import { job } from './job.svelte'
   import { failedByPlaylist, retryAllCommands, retryCommands, runRetry, trackKey, type Track } from './library'
 
@@ -158,6 +159,7 @@
         </div>
       {/if}
     </section>
+    <FixArt />
   {/if}
 </main>
 
