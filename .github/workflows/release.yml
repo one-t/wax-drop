@@ -141,9 +141,12 @@ jobs:
           AUTO_DJ_HOME: ${{ runner.temp }}/auto-dj-home-nsis
         run: |
           $setup = "staged/Wax.Drop_$($env:VERSION)_x64-setup.exe"
+          $start = Get-Date
           $p = Start-Process -FilePath $setup -ArgumentList '/S' -PassThru
           if (-not $p.WaitForExit(240000)) {
-            Get-Process | Where-Object { $_.Name -match 'wax|setup|nsis' } | Format-Table Name, Id, Path
+            # What the installer is waiting on: everything started since it was launched.
+            Get-Process | Where-Object { $_.StartTime -gt $start } | Format-Table Name, Id, Path -AutoSize
+            Get-ChildItem $env:TEMP -Recurse -Filter '*.log' -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -gt $start } | Select-Object FullName
             throw "the installer did not finish within 4 minutes"
           }
           "installer exit code: $($p.ExitCode)"
