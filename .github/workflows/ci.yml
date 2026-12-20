@@ -323,7 +323,8 @@ jobs:
           grep -q 'setup: main window (after-setup): .*Existing TF2' tauri-dev-existing.log
           # Library screen (task 6.4): counts and the failed list with its last error; two of the
           # three failed tracks are ticked and retried, and only those two become pending.
-          grep -q 'library: counts: .*Existing TF2 5 2 0 3 0' tauri-dev-existing.log
+          # Zeros show as a dimmed dash and an "All playlists" totals row follows (task 6.10).
+          grep 'library: counts:' tauri-dev-existing.log | grep -qF 'Existing TF2 5 2 – 3 – All playlists 5 2 – 3 –'
           grep -q 'library: failed: .*Title ccccccccccc Video unavailable' tauri-dev-existing.log
           grep -q 'library: retried: 2 tracks will download on the next sync' tauri-dev-existing.log
           grep -q 'library: still failed: .*Title eeeeeeeeeee' tauri-dev-existing.log
