@@ -65,6 +65,8 @@ const QUERY_COMMANDS: &[&[&str]] = &[
   &["status"],
   &["tracks"],
   &["retry"],
+  // `--json` first: `logs --follow` never ends.
+  &["logs", "--json"],
   &["config", "show"],
   &["config", "set"],
   &["playlist", "probe"],

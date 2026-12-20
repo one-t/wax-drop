@@ -54,7 +54,8 @@ On cancel the job starts no new work, stops its yt-dlp/ffmpeg processes, leaves 
 | `run_finished` | `downloaded`, `failed`, `enumeration_errors`, `cancelled` |
 
 Tracks download in parallel, so `track_started` events of several tracks can come before their
-`track_done`/`track_failed`; match them by `video_id`.
+`track_done`/`track_failed`; match them by `video_id`. The human lines (stderr) are also appended to
+`sync.log` (see `logs --json`).
 
 **Daily yt-dlp update.** When yt-dlp comes from `AUTO_DJ_TOOLS_DIR` (the app's own copy), the first
 real sync of each day (local date) runs `yt-dlp -U` right after `run_started`. A yt-dlp found on
@@ -204,6 +205,38 @@ tracks.
 ```
 
 `status` is one of `pending`, `downloaded`, `failed`, `orphaned`.
+
+### `auto-dj logs --json [-n N]`
+
+The last `N` lines (default 50) of `sync.log`, and the last `N` entries of `errors.log`, newest last
+(Logs screen). Error lines (`[time] identifier: message`) are split up; `title` is set when the
+identifier is a tracked video. A line that does not match has `null` in every field but `message`. Missing logs give
+empty lists. The JSON is ASCII-only (`\u2713` for ✓): on Windows the engine's stdout is a cp1252
+pipe, which can't encode the log's ✓/✗. Real output after two syncs:
+
+```
+{
+  "sync": [
+    "  Pending: 1",
+    "  \u2713 Let's Play Team Fortress 2 [2010] - Spy [1/3] (25s)",
+    "",
+    "Downloaded 1 track(s)."
+  ],
+  "errors": [
+    {
+      "time": "2026-12-19T10:00:00+00:00",
+      "track": "RlJy2Kt8Be0",
+      "title": null,
+      "message": "HTTP Error 403: Forbidden"
+    }
+  ]
+}
+```
+
+`sync.log` gets a sync's human output in two ways: a schedule installed by `auto-dj schedule
+install` redirects the CLI's output there, and `sync --events` (the app) appends its human lines
+itself under a `--- Sync started <local time> ---` header. A plain `auto-dj sync` in a terminal
+and `--dry-run` write nothing there.
 
 ### `auto-dj config show --json`
 

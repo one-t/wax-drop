@@ -175,6 +175,30 @@ function tracksScreen() {
   }
 }
 
+// Logs screen (task 6.6), after the Track list. Both logs are reported, then the errors-only filter.
+// The existing library has an errors.log entry for ccccccccccc (CI writes it), shown with its title.
+let lg = 'nav'
+
+function logsScreen() {
+  switch (lg) {
+    case 'nav':
+      if (click('[data-nav="logs"]')) lg = 'list'
+      break
+    case 'list': {
+      const logs = find('[data-logs]')
+      if (!logs || !find('[data-errors-only]')) break
+      note(`logs: shown: ${text(logs)}`)
+      if (click('[data-errors-only]')) lg = 'errors'
+      break
+    }
+    case 'errors':
+      note(`logs: errors only: ${text(find('[data-logs]')!)}`)
+      click('[data-errors-only]')
+      lg = 'done'
+      break
+  }
+}
+
 // Playlists screen (task 6.2), after setup. New user (TF2 added in setup): an invalid link and the
 // already-added playlist are refused, then TF2 is renamed and limited to 5 videos. Existing
 // library ("Existing TF2"): the playlist is removed after the confirmation. Then the Sync screen
@@ -185,6 +209,7 @@ const add = '[data-add-section] '
 function playlistsScreen() {
   if (lib !== 'done') return libraryScreen()
   if (tr !== 'done') return tracksScreen()
+  if (lg !== 'done') return logsScreen()
   const error = find(add + '[data-playlist-error]')
   const rowError = find('[data-row-error]')
   if (rowError) once(`row-error:${pl}`, `playlists: ${pl} failed: ${text(rowError)}`)
@@ -304,8 +329,25 @@ function syncScreen() {
         sy = 'finish'
       } else if (state === 'running' && (find('[data-track-row]') || ++syncTicks >= 10)) {
         note(`sync: running: ${text(find('[data-sync-progress]')!)}`)
-        if (click('[data-cancel-sync]')) sy = 'cancelling'
+        // Logs (task 6.6): the running sync's lines show up live on the Logs screen.
+        if (click('[data-nav="logs"]')) sy = 'peek'
       }
+      break
+    }
+    case 'peek': {
+      const live = find('[data-logs-live]')
+      if (live || ++syncTicks >= 20) {
+        note(`logs: during sync: ${text(find('[data-logs]')!)}`)
+        if (click('[data-nav="sync"]')) sy = 'cancel'
+      }
+      break
+    }
+    case 'cancel': {
+      const state = find('[data-sync-state]')?.getAttribute('data-sync-state')
+      if (state === 'finished') {
+        note(`sync: finished before the cancel: ${text(find('[data-job-finished]')!)}`)
+        sy = 'logs-after'
+      } else if (click('[data-cancel-sync]')) sy = 'cancelling'
       break
     }
     case 'cancelling': {
@@ -314,6 +356,19 @@ function syncScreen() {
         note(`sync: cancelled: ${text(done)}`)
         const rows = find('[data-track-rows]')
         if (rows) note(`sync: rows: ${text(rows)}`)
+        sy = 'logs-after'
+        syncTicks = 0
+      }
+      break
+    }
+    case 'logs-after':
+      if (click('[data-nav="logs"]')) sy = 'logs-after-wait'
+      break
+    case 'logs-after-wait': {
+      // After the sync the screen reads sync.log again, which now has this sync under its header.
+      const logs = find('[data-logs]')
+      if ((logs && text(logs).includes('Sync started')) || ++syncTicks >= 15) {
+        if (logs) note(`logs: after sync: ${text(logs)}`)
         sy = 'finish'
       }
       break

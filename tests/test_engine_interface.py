@@ -507,6 +507,42 @@ def test_config_keeps_playlist_blocks(cfg):
     assert text.index("extra_key") < text.index("[[playlist]]")  # top-level keys stay above
 
 
+def test_app_sync_writes_sync_log(env, tmp_path):
+    log = tmp_path / "sync.log"
+    env.playlist = _videos("aaaaaaaaaaa", "bad00000000")
+    with patch.object(cli, "SYNC_LOG", log):
+        run("sync")  # a plain CLI run: the schedule redirects its output, the engine writes nothing
+        assert not log.exists()
+        env.playlist = _videos("aaaaaaaaaaa", "bbbbbbbbbbb", "bad00000000")
+        result = run("sync", "--events")
+        run("sync", "--events", "--dry-run")  # nothing downloaded, nothing logged
+    lines = log.read_text(encoding="utf-8").splitlines()
+    assert lines[0].startswith("--- Sync started ")
+    assert sum(line.startswith("--- Sync started") for line in lines) == 1
+    # the log holds the same human lines the app showed live (stderr in events mode)
+    assert [x for x in result.stderr.splitlines() if x.strip()] == [x for x in lines[1:] if x.strip()]
+    assert any("Downloaded 1 track(s)" in x for x in lines)
+
+
+def test_logs_json(env, tmp_path):
+    log = tmp_path / "sync.log"
+    env.playlist = [{"id": "bad00000000", "title": "Broken Tune", "channel": "C", "thumbnail": None}]
+    with patch.object(cli, "SYNC_LOG", log):
+        assert json.loads(run("logs", "--json").stdout) == {"sync": [], "errors": []}
+        run("sync", "--events")
+        with open(env.tmp / "errors.log", "a", encoding="utf-8") as f:
+            f.write("not a log line\n")
+        data = json.loads(run("logs", "--json").stdout)
+        assert data["sync"][0].startswith("--- Sync started ")
+        assert any("✗" in line for line in data["sync"])
+        assert run("logs", "--json").stdout.isascii()  # Windows pipes are cp1252, not UTF-8
+        failed, odd = data["errors"]
+        assert failed["track"] == "bad00000000" and failed["title"] == "Broken Tune"
+        assert failed["message"] == "Video unavailable" and failed["time"].startswith("20")
+        assert odd == {"time": None, "track": None, "title": None, "message": "not a log line"}
+        assert json.loads(run("logs", "--json", "-n", "1").stdout)["errors"] == [odd]
+
+
 def test_dumps_round_trips_odd_shapes():
     from auto_dj import configedit
     for data in ({}, {"playlist": []}, {"a": {"nested": 1}, "playlist": [{"url": "u", "label": "L"}]},
