@@ -343,7 +343,8 @@ rewrites it. On invalid input the command prints `Error: ...` on stderr, exits 1
 | `auto-dj playlist add URL [--label L] [--max-tracks N]` | Any YouTube link with `list=` (share links, `watch?v=...&list=...`); stored as `https://www.youtube.com/playlist?list=<id>`. Without `--label` the playlist's title is used (looked up online). Refuses a playlist that is already added, an empty label, or a label whose folder another playlist uses. Creates the config if there is none. |
 | `auto-dj playlist edit URL [--label L] [--max-tracks N]` | A new label renames the folder and retags the MP3s on the next sync. `--max-tracks 0` = all. |
 | `auto-dj playlist remove URL` | Downloaded files are kept. |
-| `auto-dj config set output_dir PATH` | Full path (`~` allowed); must not be an existing file. |
+| `auto-dj config set output_dir PATH` | Full path (`~` allowed); must not be an existing file. The files stay where they are. |
+| `auto-dj config set output_dir PATH --move` | Also moves each configured playlist's folder from the old music folder into `PATH` (other folders stay). Takes the job lock (exit 3 while a job runs). Refuses, moving nothing, when `PATH` already has a folder of the same name; if a move fails, the folders already moved are put back. |
 | `auto-dj config set download_delay_seconds N` | 0 to 600. |
 | `auto-dj config set workers N` | 1 to 10 parallel downloads. |
 

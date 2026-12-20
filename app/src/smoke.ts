@@ -296,6 +296,95 @@ function fixArtScreen() {
   }
 }
 
+// Settings (task 6.9), after Fix cover art. Both walks report the values the screen loaded and the
+// app and tool versions. In the existing library the music folder then moves to "<folder>-moved"
+// (after the move-or-leave question with the DJay Pro reminder), and workers, delay, daily sync,
+// hour and launch at login are changed and saved; CI checks config.toml, app.json and the disk.
+let st = 'nav'
+
+function setField(sel: string, value: string | boolean) {
+  const el = document.querySelector<HTMLInputElement>(sel)
+  if (!el) return false
+  if (typeof value === 'boolean') el.checked = value
+  else el.value = value
+  el.dispatchEvent(new Event(typeof value === 'boolean' || el.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }))
+  return true
+}
+
+function settingsScreen() {
+  const error = find('[data-settings] [data-folder-error], [data-settings-error], [data-settings-load-error]')
+  if (error) {
+    // Move on so the walk (and CI) doesn't hang; the CI greps then fail on the missing notes.
+    once(`settings-error:${st}`, `settings: ${st} failed: ${text(error)}`)
+    st = 'done'
+    return
+  }
+  const value = (sel: string) => document.querySelector<HTMLInputElement>(sel)?.value
+  const checked = (sel: string) => document.querySelector<HTMLInputElement>(sel)?.checked
+  switch (st) {
+    case 'nav':
+      if (click('[data-nav="settings"]')) st = 'shown'
+      break
+    case 'shown': {
+      const folder = value('[data-settings-folder]')
+      if (!folder || !find('[data-tool-version="yt-dlp"]') || !find('[data-app-version]')?.textContent) break
+      note(`settings: shown: ${text(find('[data-settings-about]')!)}`)
+      note(
+        `settings: loaded: daily=${checked('[data-settings-daily]')} hour=${value('[data-settings-hour]')} ` +
+          `login=${checked('[data-settings-login]')} workers=${value('[data-settings-workers]')}`,
+      )
+      if (!find('[data-library-row="Existing TF2"]')) {
+        st = 'done'
+        break
+      }
+      type('[data-settings-folder]', folder + '-moved')
+      st = 'change'
+      break
+    }
+    case 'change':
+      // Disabled while another job runs; tried again every tick.
+      if (click('[data-change-folder]')) st = 'ask'
+      break
+    case 'ask': {
+      const ask = find('[data-move-prompt]')
+      if (ask) {
+        note(`settings: asks: ${text(ask)}`)
+        if (click('[data-move="move"]')) st = 'moving'
+      }
+      break
+    }
+    case 'moving': {
+      const result = find('[data-folder-result]')
+      if (result) {
+        note(`settings: folder: ${text(result)}`)
+        st = 'values'
+      }
+      break
+    }
+    case 'values':
+      setField('[data-settings-workers]', '2')
+      setField('[data-settings-delay]', '1.5')
+      setField('[data-settings-daily]', false)
+      setField('[data-settings-hour]', '22')
+      setField('[data-settings-login]', false)
+      if (click('[data-save-settings]')) st = 'saving'
+      break
+    case 'saving': {
+      const saved = find('[data-settings-saved]')
+      if (saved) {
+        note(`settings: saved: ${text(saved)}`)
+        st = 'reading'
+        // What app.json holds now, read from disk by the Rust side.
+        invoke('settings_get')
+          .then((s) => note(`settings: app.json: ${JSON.stringify(s)}`))
+          .catch((e) => note(`settings: app.json read failed: ${e}`))
+          .finally(() => (st = 'done'))
+      }
+      break
+    }
+  }
+}
+
 // Playlists screen (task 6.2), after setup. New user (TF2 added in setup): an invalid link and the
 // already-added playlist are refused, then TF2 is renamed and limited to 5 videos. Existing
 // library ("Existing TF2"): the playlist is removed after the confirmation. Then the Sync screen
@@ -309,6 +398,7 @@ function playlistsScreen() {
   if (lg !== 'done') return logsScreen()
   if (pr !== 'done') return pruneScreen()
   if (fa !== 'done') return fixArtScreen()
+  if (st !== 'done') return settingsScreen()
   const error = find(add + '[data-playlist-error]')
   const rowError = find('[data-row-error]')
   if (rowError) once(`row-error:${pl}`, `playlists: ${pl} failed: ${text(rowError)}`)
