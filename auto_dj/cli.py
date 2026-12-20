@@ -2,6 +2,7 @@ import collections
 import itertools
 import json
 import queue
+import re
 import shutil
 import subprocess
 import sys
@@ -179,6 +180,14 @@ def _notify(message: str):
     )
 
 
+def _sync_log_output() -> Output:
+    """Events output that also appends every human line to sync.log, under a dated header."""
+    SYNC_LOG.parent.mkdir(parents=True, exist_ok=True)
+    with open(SYNC_LOG, "a", encoding="utf-8") as f:
+        f.write(f"--- Sync started {datetime.now().astimezone().isoformat(timespec='seconds')} ---\n")
+    return Output(True, log_path=SYNC_LOG)
+
+
 def _tail(path: Path, n: int) -> list[str]:
     with open(path, encoding="utf-8", errors="replace") as f:
         return list(collections.deque(f, maxlen=n))
@@ -287,6 +296,10 @@ def sync(urls, limit, delay, dry_run, workers, events):
         _dry_run(config, playlists, limit, out)
         return
     with _exclusive_job(), proc.cancellation(watch_stdin=events):
+        if events:
+            # The app runs syncs with --events and shows sync.log on its Logs screen (task 6.6);
+            # a scheduled CLI run already has its output redirected there.
+            out = _sync_log_output()
         ok = _run_sync(config, playlists, limit, delay, workers or config.workers, out)
     if not ok:
         sys.exit(EXIT_FAILURES)
@@ -467,6 +480,8 @@ def _run_sync(config: Config, playlists: list[PlaylistEntry], limit, delay, work
 
         status = _Status(sys.stderr if out.events else None)
         status.start(len(pending))
+        # In events mode the lines go through `out` so the app's sync log gets them too.
+        say = out.say if out.events else status.print
         n_pending = len(pending)
 
         with ThreadPoolExecutor(max_workers=workers) as executor:
@@ -489,15 +504,15 @@ def _run_sync(config: Config, playlists: list[PlaylistEntry], limit, delay, work
                 if outcome == "done":
                     db.mark_downloaded(video_id, playlist.url)
                     downloaded_count += 1
-                    status.print(f"  ✓ {short_title} ({elapsed}s)")
+                    say(f"  ✓ {short_title} ({elapsed}s)")
                     out.emit("track_done", **track, path=str(detail), seconds=elapsed)
                 elif outcome == "failed":
                     message = str(detail)
                     db.mark_failed(video_id, playlist.url, message)
                     failed_count += 1
                     _log_error(video_id, message)
-                    status.print(f"  ✗ {short_title}")
-                    status.print(f"    {message[:120]}")
+                    say(f"  ✗ {short_title}")
+                    say(f"    {message[:120]}")
                     out.emit("track_failed", **track, message=message)
                 else:
                     cancelled = True  # left pending; its temp files are already removed
@@ -740,8 +755,12 @@ def tracks(playlist_url, as_json):
 @main.command()
 @click.option("--follow", "-f", is_flag=True, help="Stream new output in real time")
 @click.option("--lines", "-n", default=50, show_default=True, help="Lines to show per file")
-def logs(follow, lines):
+@click.option("--json", "as_json", is_flag=True, help="Print both logs as JSON (errors parsed)")
+def logs(follow, lines, as_json):
     """Show sync and error logs."""
+    if as_json:
+        _print_json(_logs_json(lines))
+        return
     if follow:
         if not SYNC_LOG.exists():
             click.echo("No sync log yet — run 'auto-dj sync' first.", err=True)
@@ -755,6 +774,30 @@ def logs(follow, lines):
                     click.echo(line, nl=False)
             else:
                 click.echo(f"\n=== {label} (no entries yet) ===")
+
+
+_ERROR_LINE = re.compile(r"^\[(?P<time>[^\]]+)\] (?P<track>.+?): (?P<message>.*)$")
+
+
+def _logs_json(lines: int) -> dict:
+    """The last `lines` lines of sync.log, and the last `lines` errors.log entries with the
+    track's title where the identifier is a tracked video (Logs screen, task 6.6)."""
+    sync_lines = [x.rstrip("\r\n") for x in _tail(SYNC_LOG, lines)] if SYNC_LOG.exists() else []
+    errors = []
+    titles: dict[str, str | None] = {}
+    db = StateDB()
+    for line in _tail(ERRORS_LOG, lines) if ERRORS_LOG.exists() else []:
+        line = line.rstrip("\r\n")
+        m = _ERROR_LINE.match(line)
+        if not m:
+            errors.append({"time": None, "track": None, "title": None, "message": line})
+            continue
+        track = m["track"]
+        if track not in titles:
+            found = db.find_video(track)
+            titles[track] = found[0]["title"] if found else None
+        errors.append({"time": m["time"], "track": track, "title": titles[track], "message": m["message"]})
+    return {"sync": sync_lines, "errors": errors}
 
 
 # ---------------------------------------------------------------- prune

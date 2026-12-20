@@ -167,6 +167,12 @@ jobs:
           grep -q 'sync: details: .*Playlist:' tauri-dev.log
           grep -q 'sync: running: Syncing TF2 Smoke' tauri-dev.log
           grep -q 'sync: cancelled: Sync cancelled: .*Job finished: exit code .*, cancelled' tauri-dev.log
+          # Logs screen (task 6.6): the running sync's lines appear live, and after the sync they
+          # are in sync.log under a "Sync started" header (the engine writes them with --events).
+          grep 'setup: logs:' tauri-dev.log
+          grep -q 'logs: during sync: .*A sync is running.*Playlist: TF2 Smoke' tauri-dev.log
+          grep -q 'logs: after sync: .*Sync started.*Playlist: TF2 Smoke' tauri-dev.log
+          grep -q 'Sync started' "$AUTO_DJ_HOME/sync.log"
           exe=../dist/auto-dj/auto-dj
           if [ "$RUNNER_OS" = Windows ]; then exe=../dist/auto-dj/auto-dj.exe; fi
           "$exe" config show --json > config-after-setup.json
@@ -211,6 +217,9 @@ jobs:
           echo mp3 > "$RUNNER_TEMP/existing-music/Existing TF2/Title aaaaaaaaaaa.mp3"
           # A finished MP3 named like the engine names them, for the Track list (task 6.5).
           echo mp3 > "$RUNNER_TEMP/existing-music/Existing TF2/bbbbbbbbbbb_Title bbbbbbbbbbb.mp3"
+          # Logs written by the CLI, for the Logs screen (task 6.6).
+          printf 'Old CLI sync line\n' > "$AUTO_DJ_HOME/sync.log"
+          printf '[2026-12-19T10:00:00+00:00] ccccccccccc: Video unavailable\n' > "$AUTO_DJ_HOME/errors.log"
           "$exe" schedule status --json
           npx tauri dev 2>&1 | tee tauri-dev-existing.log
           grep 'WAX_DROP_TRAY: setup:' tauri-dev-existing.log
@@ -236,6 +245,11 @@ jobs:
           grep -q 'tracks: revealed: Opened \(Finder\|Explorer\) at Title bbbbbbbbbbb' tauri-dev-existing.log
           grep -q 'tracks: redownload: Re-download of Title bbbbbbbbbbb failed, the old file was kept' tauri-dev-existing.log
           grep -qx mp3 "$RUNNER_TEMP/existing-music/Existing TF2/bbbbbbbbbbb_Title bbbbbbbbbbb.mp3"
+          # Logs screen (task 6.6): both logs, then errors only (time, track title, message).
+          grep 'setup: logs:' tauri-dev-existing.log
+          grep -q 'logs: shown: .*Sync log Old CLI sync line Errors .*Title ccccccccccc Video unavailable' tauri-dev-existing.log
+          grep -q 'logs: errors only: .*2026.*Title ccccccccccc Video unavailable' tauri-dev-existing.log
+          if grep 'logs: errors only:' tauri-dev-existing.log | grep -q 'Old CLI sync line'; then echo 'errors only still shows the sync log'; exit 1; fi
           # Playlists screen (task 6.2): removing asks first, then the playlist is gone from the
           # config and its folder and MP3 stay on disk.
           grep -q 'playlists: remove asks: Stop syncing Existing TF2? Its folder and MP3s stay' tauri-dev-existing.log

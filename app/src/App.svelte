@@ -1,6 +1,7 @@
 <script lang="ts">
   import Home from './Home.svelte'
   import Library from './Library.svelte'
+  import Logs from './Logs.svelte'
   import Playlists from './Playlists.svelte'
   import Setup from './Setup.svelte'
   import Sync from './Sync.svelte'
@@ -19,6 +20,7 @@
     ['library', 'Library'],
     ['tracks', 'Tracks'],
     ['playlists', 'Playlists'],
+    ['logs', 'Logs'],
   ] as const
   let screen = $state<(typeof screens)[number][0]>('home')
   // Bumped when the Playlists screen changes the config, so Home shows the new list.
@@ -68,6 +70,7 @@
     <div class="screen" hidden={screen !== 'library'}><Library {refresh} onSync={syncFromHome} /></div>
     <div class="screen" hidden={screen !== 'tracks'}><Tracks {refresh} shown={screen === 'tracks'} /></div>
     <div class="screen" hidden={screen !== 'playlists'}><Playlists onChange={() => refresh++} /></div>
+    <div class="screen" hidden={screen !== 'logs'}><Logs shown={screen === 'logs'} /></div>
   </div>
 {/if}
 
