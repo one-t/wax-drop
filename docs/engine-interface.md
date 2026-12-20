@@ -44,6 +44,7 @@ On cancel the job starts no new work, stops its yt-dlp/ffmpeg processes, leaves 
 | Event | Fields |
 |---|---|
 | `run_started` | `playlists` |
+| `tool_update` | `tool` (`"yt-dlp"`), `ok`, `version` (after the attempt), `message`: only when a daily update was tried (see below) |
 | `playlist_started` | `label`, `url` |
 | `playlist_error` | `label`, `url`, `message`: the run continues with the next playlist |
 | `playlist_enumerated` | `label`, `url`, `found`, `pending` (after `--limit`) |
@@ -54,6 +55,23 @@ On cancel the job starts no new work, stops its yt-dlp/ffmpeg processes, leaves 
 
 Tracks download in parallel, so `track_started` events of several tracks can come before their
 `track_done`/`track_failed`; match them by `video_id`.
+
+**Daily yt-dlp update.** When yt-dlp comes from `AUTO_DJ_TOOLS_DIR` (the app's own copy), the first
+real sync of each day (local date) runs `yt-dlp -U` right after `run_started`. A yt-dlp found on
+`PATH` is never updated, and `--dry-run` never updates. A failed update goes to `errors.log` and
+the sync carries on with the yt-dlp it has; the update is tried again at the next sync. The date of
+the last successful update is in `yt-dlp-updated-on` in the tools folder. Real runs with yt-dlp
+2025.09.26 in the tools folder:
+
+```
+{"type": "run_started", "ts": "2026-12-20T00:55:27.665Z", "playlists": 1}
+{"type": "tool_update", "ts": "2026-12-20T00:55:31.039Z", "tool": "yt-dlp", "ok": true, "version": "2026.12.12", "message": "Updated yt-dlp to stable@2026.12.12 from yt-dlp/yt-dlp"}
+{"type": "playlist_started", ...}
+```
+
+```
+{"type": "tool_update", "ts": "2026-12-20T00:56:31.419Z", "tool": "yt-dlp", "ok": false, "version": "2025.09.26", "message": "ERROR: Unable to write to ~/tools; try running as administrator"}
+```
 
 ```
 $ auto-dj sync --events --limit 1
