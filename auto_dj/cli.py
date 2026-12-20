@@ -16,7 +16,7 @@ from pathlib import Path
 
 import click
 
-from . import __version__, configedit, proc
+from . import __version__, configedit, proc, ytdlp_update
 from .config import CONFIG_PATH, Config, PlaylistEntry, load_config, sanitize_label
 from .db import DB_PATH, StateDB
 from .downloader import (
@@ -335,6 +335,24 @@ def _remove_stale_redownloads(folder: Path):
         shutil.rmtree(leftover, ignore_errors=True)
 
 
+def _update_ytdlp(out: Output):
+    """Daily `yt-dlp -U` of the app's yt-dlp; a failure is logged and the sync goes on."""
+    try:
+        result = ytdlp_update.update_if_due()
+    except proc.Cancelled:
+        return  # the sync loop sees the cancel and stops
+    if result is None:
+        return
+    if result.ok:
+        out.say(f"yt-dlp {result.version or ''}: {result.message}")
+    else:
+        _log_error("yt-dlp update", result.message)
+        out.say(f"Warning: yt-dlp update failed, syncing with {result.version or 'the current version'}: "
+                f"{result.message}", err=True)
+    out.emit("tool_update", tool="yt-dlp", ok=result.ok, version=result.version,
+             message=result.message)
+
+
 def _run_sync(config: Config, playlists: list[PlaylistEntry], limit, delay, workers,
               out: Output) -> bool:
     """Run a sync. Return False if any download or playlist failed."""
@@ -346,6 +364,7 @@ def _run_sync(config: Config, playlists: list[PlaylistEntry], limit, delay, work
     cancelled = False
     first_run = not config.output_dir.exists()
     out.emit("run_started", playlists=len(playlists))
+    _update_ytdlp(out)
 
     for playlist in playlists:
         if proc.CANCEL.is_set():

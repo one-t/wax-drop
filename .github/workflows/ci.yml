@@ -92,6 +92,16 @@ jobs:
           "$exe" doctor --json > doctor-tools.json
           cat doctor-tools.json
           uv run python -c "import json; d = json.load(open('doctor-tools.json')); assert d['ok'], d; print('doctor --json: all tools found')"
+      - name: Daily yt-dlp self-update runs on this OS (task 5.2)
+        env:
+          AUTO_DJ_HOME: ${{ runner.temp }}/auto-dj-home-update
+          AUTO_DJ_TOOLS_DIR: ${{ runner.temp }}/update-check
+        run: |
+          # A copy of the manifest's yt-dlp, so the steps below keep the pinned one.
+          mkdir -p "$AUTO_DJ_TOOLS_DIR"
+          cp "$RUNNER_TEMP/managed-tools"/yt-dlp* "$AUTO_DJ_TOOLS_DIR/"
+          uv run python -c "from auto_dj import ytdlp_update as u; r = u.update_if_due(); print(r); assert r and r.ok and r.version, r; assert u.update_if_due() is None, 'second run on the same day must not update'"
+          "$AUTO_DJ_TOOLS_DIR/yt-dlp" --version
       - name: App unit tests (tray labels and glyph tint, task 4.3)
         working-directory: app/src-tauri
         run: cargo test -p wax-drop --lib
