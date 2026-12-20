@@ -161,7 +161,10 @@ jobs:
           "$py" -m http.server 8765 --bind 127.0.0.1 --directory "$srv" > update-server.log 2>&1 < /dev/null &
           server=$!
           trap 'kill $server 2>/dev/null || true' EXIT
+          for i in 1 2 3 4 5 6 7 8 9 10; do curl -fsS -o /dev/null http://127.0.0.1:8765/latest.json && break; sleep 1; done
+          curl -fsS -o /dev/null http://127.0.0.1:8765/latest.json && echo 'update server is up'
           npx tauri dev --config "$RUNNER_TEMP/update-smoke.conf.json" 2>&1 | tee tauri-dev.log
+          cat update-server.log
           sed -n '/WAX_DROP_SMOKE_BEGIN/,/WAX_DROP_SMOKE_END/p' tauri-dev.log > smoke.txt
           cat smoke.txt
           # Updates (task 8.3): offered at startup, accepted during the real sync below, waited for
@@ -208,7 +211,7 @@ jobs:
           if [ "$RUNNER_OS" = macOS ]; then
             grep -l -- '--autostart' ~/Library/LaunchAgents/*.plist
           else
-            pwsh -NoProfile -Command "Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' | Format-List | Out-String -Width 4096" | tee login-item.txt
+            MSYS_NO_PATHCONV=1 reg query 'HKCU\Software\Microsoft\Windows\CurrentVersion\Run' | tee login-item.txt
             grep -q -- '--autostart' login-item.txt
           fi
           # Library screen (task 6.4): the new playlist's counts, nothing failed yet.
@@ -395,7 +398,7 @@ jobs:
           if [ "$RUNNER_OS" = macOS ]; then
             if grep -l -- '--autostart' ~/Library/LaunchAgents/*.plist; then echo 'login item still there'; exit 1; fi
           else
-            pwsh -NoProfile -Command "Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' | Format-List | Out-String -Width 4096" | tee login-item.txt
+            MSYS_NO_PATHCONV=1 reg query 'HKCU\Software\Microsoft\Windows\CurrentVersion\Run' | tee login-item.txt
             if grep -q -- '--autostart' login-item.txt; then echo 'login item still there'; exit 1; fi
           fi
           "$exe" schedule status --json | tee schedule-after.json
