@@ -10,6 +10,7 @@ use wax_drop_settings::AppSettings;
 
 mod managed_tools;
 mod tray;
+mod updates;
 
 /// The frozen engine (PyInstaller one-folder build) ships as the `engine/` resource
 /// (design.md, decision 2). In `tauri dev` the resource folder is next to the debug binary.
@@ -223,6 +224,9 @@ pub(crate) fn start_job(app: &AppHandle, args: Vec<String>) -> Result<(), String
   if runner.is_running() {
     return Err("another job is running".into());
   }
+  if updates::installing(app) {
+    return Err("Wax Drop is installing an update and will restart in a moment.".into());
+  }
   match managed_tools::status(app) {
     managed_tools::ToolsStatus::Ready => {}
     managed_tools::ToolsStatus::Failed { message } => return Err(message),
@@ -415,7 +419,9 @@ pub fn run() {
       tray::show_main(app);
     }))
     .plugin(tauri_plugin_dialog::init())
+    .plugin(tauri_plugin_updater::Builder::new().build())
     .manage(JobRunner::default())
+    .manage(updates::Updates::default())
     .manage(managed_tools::Tools::default())
     .on_window_event(|window, event| {
       // Closing the window only hides it; the app keeps running in the tray.
@@ -429,6 +435,7 @@ pub fn run() {
     .setup(|app| {
       managed_tools::ensure(app.handle());
       tray::create(app.handle())?;
+      updates::start(app.handle());
       #[cfg(debug_assertions)]
       start_smoke(app.handle());
       Ok(())
@@ -447,6 +454,8 @@ pub fn run() {
     settings_set,
     managed_tools::tools_status,
     managed_tools::tools_retry,
+    updates::update_status,
+    updates::update_install,
     smoke_report,
     smoke_note
   ]);
@@ -463,7 +472,9 @@ pub fn run() {
     settings_get,
     settings_set,
     managed_tools::tools_status,
-    managed_tools::tools_retry
+    managed_tools::tools_retry,
+    updates::update_status,
+    updates::update_install
   ]);
   builder
     .build(tauri::generate_context!())

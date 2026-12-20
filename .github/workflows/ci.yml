@@ -137,9 +137,45 @@ jobs:
           # An empty tools folder: the app must download every tool itself (bug #34).
           AUTO_DJ_TOOLS_DIR: ${{ runner.temp }}/app-tools
         run: |
-          npx tauri dev 2>&1 | tee tauri-dev.log
+          # Updates (task 8.3): a local update server offers 9.9.9. Its bundle is tampered with
+          # (the signed test fixture plus one byte, served with the fixture's real signature).
+          py=$(uv python find)
+          srv="$RUNNER_TEMP/update-server"
+          mkdir -p "$srv"
+          cp src-tauri/updater-key/tests/fixtures/update.tar.gz "$srv/update.tar.gz"
+          printf x >> "$srv/update.tar.gz"
+          "$py" - "$srv" "$RUNNER_TEMP/update-smoke.conf.json" <<'PY'
+          import json, pathlib, sys
+          srv, conf = pathlib.Path(sys.argv[1]), sys.argv[2]
+          sig = pathlib.Path("src-tauri/updater-key/tests/fixtures/update.tar.gz.sig").read_text().strip()
+          entry = {"signature": sig, "url": "http://127.0.0.1:8765/update.tar.gz"}
+          platforms = {p: entry for p in ("darwin-aarch64", "darwin-x86_64", "windows-x86_64")}
+          doc = {"version": "9.9.9", "notes": "Smoke test update", "pub_date": "2026-12-20T00:00:00Z", "platforms": platforms}
+          (srv / "latest.json").write_text(json.dumps(doc))
+          endpoint = {"endpoints": ["http://127.0.0.1:8765/latest.json"], "dangerousInsecureTransportProtocol": True}
+          pathlib.Path(conf).write_text(json.dumps({"plugins": {"updater": endpoint}}))
+          PY
+          "$py" -m http.server 8765 --bind 127.0.0.1 --directory "$srv" > update-server.log 2>&1 < /dev/null &
+          server=$!
+          trap 'kill $server 2>/dev/null || true' EXIT
+          npx tauri dev --config "$RUNNER_TEMP/update-smoke.conf.json" 2>&1 | tee tauri-dev.log
           sed -n '/WAX_DROP_SMOKE_BEGIN/,/WAX_DROP_SMOKE_END/p' tauri-dev.log > smoke.txt
           cat smoke.txt
+          # Updates (task 8.3): offered at startup, accepted during the real sync below, waited for
+          # that sync, then downloaded and refused because the signature does not match.
+          grep 'updates:' tauri-dev.log
+          cat update-server.log
+          grep -q 'WAX_DROP_TRAY: updates: offered 9.9.9 (running 0.1.0)' tauri-dev.log
+          grep -q 'setup: updates: offered: Wax Drop 9.9.9 is available (you have 0.1.0)' tauri-dev.log
+          grep -q 'setup: updates: install clicked during the sync' tauri-dev.log
+          grep -q 'setup: updates: during sync: Wax Drop 9.9.9 will install as soon as the current job has finished' tauri-dev.log
+          waits=$(grep -n 'WAX_DROP_TRAY: updates: 9.9.9 waits for the running job' tauri-dev.log | head -1 | cut -d: -f1)
+          installs=$(grep -n 'WAX_DROP_TRAY: updates: installing 9.9.9' tauri-dev.log | head -1 | cut -d: -f1)
+          if ! { [ -n "$waits" ] && [ -n "$installs" ] && [ "$waits" -lt "$installs" ]; }; then echo 'the update did not wait for the sync'; exit 1; fi
+          grep -q 'GET /update.tar.gz' update-server.log
+          grep -q "WAX_DROP_TRAY: updates: install failed: The update was not installed: its signature does not match" tauri-dev.log
+          grep -q 'setup: updates: after sync: The update was not installed: its signature does not match' tauri-dev.log
+          if grep -q 'updates: installed' tauri-dev.log; then echo 'the tampered update was installed'; exit 1; fi
           # Managed tools (bug #34): the app downloaded and verified all of them before the first job.
           grep 'WAX_DROP_TRAY: tools:' tauri-dev.log
           for t in yt-dlp deno ffmpeg; do grep -q "tools: installed $t .*SHA-256 verified" tauri-dev.log; done

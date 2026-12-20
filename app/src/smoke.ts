@@ -355,6 +355,7 @@ function playlistsScreen() {
 // New user: then a real sync is started from the screen and cancelled while it runs.
 let sy = 'nav'
 let syncTicks = 0
+let updateTicks = 0
 
 function syncScreen() {
   switch (sy) {
@@ -388,12 +389,16 @@ function syncScreen() {
         sy = 'finish'
       } else if (state === 'running' && (find('[data-track-row]') || ++syncTicks >= 10)) {
         note(`sync: running: ${text(find('[data-sync-progress]')!)}`)
+        // Updates (task 8.3): accepting the offered update now must wait for this sync.
+        if (click('[data-update-install]')) note('updates: install clicked during the sync')
         // Logs (task 6.6): the running sync's lines show up live on the Logs screen.
         if (click('[data-nav="logs"]')) sy = 'peek'
       }
       break
     }
     case 'peek': {
+      const waiting = find('[data-update="waiting"]')
+      if (waiting) once('update-waiting', `updates: during sync: ${text(waiting)}`)
       const live = find('[data-logs-live]')
       if (live || ++syncTicks >= 20) {
         note(`logs: during sync: ${text(find('[data-logs]')!)}`)
@@ -432,16 +437,24 @@ function syncScreen() {
       }
       break
     }
-    case 'finish':
+    case 'finish': {
+      // Updates (task 8.3): once the sync is over the accepted update installs, and CI's update
+      // is tampered with, so it must be refused (up to a minute to get there).
+      const failed = find('[data-update="failed"]')
+      if (seen.has('update-offer') && !failed && ++updateTicks < 60) break
+      if (failed) once('update-failed', `updates: after sync: ${text(failed)}`)
       if (click('[data-nav="home"]')) {
         sy = 'finished'
         ;(window as unknown as { __waxSmokeDone: boolean }).__waxSmokeDone = true
       }
       break
+    }
   }
 }
 
 ;(window as unknown as { __waxSmoke: (music: string) => void }).__waxSmoke = (music: string) => {
+  const update = find('[data-update="available"]')
+  if (update) once('update-offer', `updates: offered: ${text(update)}`)
   const offer = find('[data-sync-offer]')
   if (offer) once('offer', `main window (${offer.getAttribute('data-sync-offer')}): ${text(offer)}`)
   if (seen.has('offer') && find('[data-nav]')) return playlistsScreen()
