@@ -125,6 +125,9 @@ jobs:
         working-directory: app
       - run: npm run check
         working-directory: app
+      - name: Frontend unit tests (Sync screen events, task 6.3)
+        run: npm test
+        working-directory: app
       - name: tauri dev shows doctor --json in the window
         working-directory: app
         timeout-minutes: 30
@@ -152,10 +155,18 @@ jobs:
           grep -q 'playlists: invalid link refused: Not a YouTube playlist link' tauri-dev.log
           grep -q 'playlists: duplicate refused: That playlist is already added' tauri-dev.log
           grep -q 'playlists: edited: TF2 Smoke .*newest 5 videos' tauri-dev.log
+          # Sync screen (task 6.3): the dry-run job's result and output, then a real sync started
+          # from the screen and cancelled as soon as its first track starts.
+          grep 'setup: sync:' tauri-dev.log
+          grep -q 'sync: first job: .*Job finished: exit code 0' tauri-dev.log
+          grep -q 'sync: details: .*Playlist:' tauri-dev.log
+          grep -q 'sync: running: Syncing TF2 Smoke' tauri-dev.log
+          grep -q 'sync: cancelled: Sync cancelled: .*Job finished: exit code .*, cancelled' tauri-dev.log
           exe=../dist/auto-dj/auto-dj
           if [ "$RUNNER_OS" = Windows ]; then exe=../dist/auto-dj/auto-dj.exe; fi
           "$exe" config show --json > config-after-setup.json
           uv run python -c "import json, os; c = json.load(open('config-after-setup.json')); assert 'wax-drop-smoke-music' in c['output_dir'] and os.path.isdir(c['output_dir']), c; assert [(p['url'], p['label'], p['max_tracks']) for p in c['playlists']] == [('https://www.youtube.com/playlist?list=PLBB231211A4F62143', 'TF2 Smoke', 5)], c; print('setup + playlists saved:', c['output_dir'], c['playlists'])"
+          uv run python -c "import json, pathlib; d = pathlib.Path(json.load(open('config-after-setup.json'))['output_dir']); left = [str(p) for p in d.rglob('*') if p.suffix in ('.part', '.webm', '.m4a', '.ytdl', '.temp')]; assert not left, left; print('no partial files after the cancel in', d)"
           grep -q 'Engine check' smoke.txt
           grep -q auto-dj-home smoke.txt  # path separators differ on Windows
           grep -q '"yt-dlp"' smoke.txt
@@ -204,6 +215,7 @@ jobs:
           # config and its folder and MP3 stay on disk.
           grep -q 'playlists: remove asks: Stop syncing Existing TF2? Its folder and MP3s stay' tauri-dev-existing.log
           grep -q 'playlists: removed: No playlists yet' tauri-dev-existing.log
+          grep -q 'sync: first job: .*Job finished: exit code' tauri-dev-existing.log
           "$exe" config show --json > config-after-remove.json
           uv run python -c "import json; c = json.load(open('config-after-remove.json')); assert c['playlists'] == [], c; print('playlist removed from config')"
           test -f "$RUNNER_TEMP/existing-music/Existing TF2/Title aaaaaaaaaaa.mp3"

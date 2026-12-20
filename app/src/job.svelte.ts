@@ -1,0 +1,26 @@
+// The engine job the app is running or ran last, shared by every screen (task 6.3). Jobs can start
+// from the Sync screen, Home, or the tray; the Rust job runner streams them all as `job` events.
+import { invoke } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
+import { applyJobEvent, newSyncView, startView, type JobEvent } from './sync'
+
+export const job = $state(newSyncView())
+
+listen<JobEvent>('job', ({ payload }) => applyJobEvent(job, payload))
+
+/** Starts a sync with live events; if it can't start, `job.startError` says why. */
+export async function startSync(): Promise<void> {
+  if (job.running) return
+  startView(job)
+  try {
+    await invoke('job_start', { args: ['sync', '--events'] })
+  } catch (e) {
+    job.running = false
+    job.startError = String(e) === 'another job is running' ? 'Another job is running. Try again when it has finished.' : String(e)
+  }
+}
+
+/** Asks the running job to stop: no new downloads start, running ones stop. */
+export async function cancelJob(): Promise<void> {
+  if (await invoke<boolean>('job_cancel')) job.cancelling = true
+}

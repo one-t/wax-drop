@@ -343,7 +343,7 @@ fn start_smoke(app: &AppHandle) {
       "window.__waxSmoke && window.__waxSmoke({})",
       serde_json::to_string(&music.display().to_string()).unwrap_or_default()
     );
-    for tick in 0..240 {
+    for tick in 0..360 {
       std::thread::sleep(std::time::Duration::from_secs(1));
       if SMOKE_REPORTED.load(Ordering::SeqCst) {
         // The tray checks in smoke_report take at most ~30 s more.
@@ -357,10 +357,12 @@ fn start_smoke(app: &AppHandle) {
           );
         }
         let _ = window.eval(&drive_setup);
-        // Dev builds also wait for src/smoke.ts to finish its screens (__waxSmokeDone).
+        // Dev builds also wait for src/smoke.ts to finish its screens (__waxSmokeDone). The report
+        // has every screen's text: the job's result is on the Sync screen, the engine check on Home.
         let _ = window.eval(
           "if (document.querySelector('[data-job-finished]') && (!window.__waxSmoke || window.__waxSmokeDone)) \
-             window.__TAURI_INTERNALS__.invoke('smoke_report', { text: document.body.innerText }); \
+             window.__TAURI_INTERNALS__.invoke('smoke_report', { text: [...document.querySelectorAll('.screen')] \
+               .map((s) => { s.hidden = false; return s.innerText }).join('\\n') || document.body.innerText }); \
            else if (document.querySelector('[data-doctor]') && !window.__smokeJob) { \
              window.__smokeJob = true; \
              window.__TAURI_INTERNALS__.invoke('job_start', { args: ['sync', '--events', '--dry-run'] }) \

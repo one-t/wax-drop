@@ -1,26 +1,26 @@
 <script lang="ts">
   import { invoke } from '@tauri-apps/api/core'
-  import { listen } from '@tauri-apps/api/event'
   import { engineJson, type ConfigShow, type PlaylistStatus } from './engine'
+  import { job } from './job.svelte'
 
-  // Right after first-run setup the main window offers to sync now (task 6.1).
-  let { justSetUp = false, refresh = 0 }: { justSetUp?: boolean; refresh?: number } = $props()
+  // Right after first-run setup the main window offers to sync now (task 6.1). Sync now opens the
+  // Sync screen, which starts the sync and shows it (task 6.3).
+  let {
+    justSetUp = false,
+    refresh = 0,
+    onSync,
+  }: { justSetUp?: boolean; refresh?: number; onSync: () => void } = $props()
 
   let playlists = $state<PlaylistStatus[]>([])
-  let syncError = $state('')
-  // Reloaded whenever the Playlists screen changes the config (`refresh` goes up).
+  // Reloaded whenever the Playlists screen changes the config (`refresh` goes up) and after a job.
   $effect(() => {
     void refresh
+    void job.end
     engineJson<ConfigShow>(['config', 'show', '--json'])
       .then((c) => (c.exists ? engineJson<{ playlists: PlaylistStatus[] }>(['status', '--json']) : { playlists: [] }))
       .then((s) => (playlists = s.playlists))
       .catch(() => {})
   })
-
-  function syncNow() {
-    syncError = ''
-    invoke('job_start', { args: ['sync', '--events'] }).catch((e) => (syncError = String(e)))
-  }
 
   type Tool = { required: boolean; found: boolean; path: string | null; version: string | null }
   type Doctor = {
@@ -30,30 +30,9 @@
     paths: Record<string, string>
   }
 
-  type JobEvent =
-    | { kind: 'line'; stream: 'stdout' | 'stderr'; line: string }
-    | { kind: 'finished'; code: number | null; cancelled: boolean; killed: boolean }
-
   let raw = $state('')
   let doctor = $state<Doctor | null>(null)
   let error = $state('')
-
-  // Engine job output, streamed by the Rust job runner (task 4.2). The screens in group 6 build
-  // on this; for now the last job's lines are shown as they arrive.
-  let jobLines = $state<JobEvent[]>([])
-  let jobEnd = $state<Extract<JobEvent, { kind: 'finished' }> | null>(null)
-
-  listen<JobEvent>('job', ({ payload }) => {
-    if (payload.kind === 'finished') {
-      jobEnd = payload
-    } else {
-      if (jobEnd) {
-        jobEnd = null
-        jobLines = []
-      }
-      jobLines.push(payload)
-    }
-  })
 
   invoke<string>('engine_doctor')
     .then((out) => {
@@ -80,8 +59,7 @@
           </li>
         {/each}
       </ul>
-      <button class="primary" onclick={syncNow}>Sync now</button>
-      {#if syncError}<p class="bad">{syncError}</p>{/if}
+      <button class="primary" data-home-sync onclick={onSync}>Sync now</button>
     </section>
   {/if}
 
@@ -113,24 +91,6 @@
   {:else}
     <p class="muted">Checking the sync engine…</p>
   {/if}
-
-  {#if jobLines.length || jobEnd}
-    <section class="card">
-      <h2>Engine job</h2>
-      <div class="log">
-        {#each jobLines as l}
-          {#if l.kind === 'line'}<div class={l.stream === 'stderr' ? 'muted' : ''}>{l.line}</div>{/if}
-        {/each}
-      </div>
-      {#if jobEnd}
-        <p data-job-finished>
-          Job finished: exit code {jobEnd.code ?? 'none'}{jobEnd.cancelled ? ', cancelled' : ''}{jobEnd.killed
-            ? ', stopped by force'
-            : ''}
-        </p>
-      {/if}
-    </section>
-  {/if}
 </main>
 
 <style>
@@ -155,8 +115,7 @@
     display: inline-block;
     width: 5em;
   }
-  pre,
-  .log {
+  pre {
     font-family: monospace;
     white-space: pre-wrap;
     word-break: break-all;

@@ -78,8 +78,8 @@ function playlistStep() {
 
 // Playlists screen (task 6.2), after setup. New user (TF2 added in setup): an invalid link and the
 // already-added playlist are refused, then TF2 is renamed and limited to 5 videos. Existing
-// library ("Existing TF2"): the playlist is removed after the confirmation. Sets __waxSmokeDone,
-// which the Rust side waits for before its final report.
+// library ("Existing TF2"): the playlist is removed after the confirmation. Then the Sync screen
+// (below) sets __waxSmokeDone, which the Rust side waits for before its final report.
 let pl = 'nav'
 const add = '[data-add-section] '
 
@@ -133,6 +133,7 @@ function playlistsScreen() {
       const row = find('[data-playlist-row="TF2 Smoke"]')
       if (row) {
         note(`playlists: edited: ${text(row)}`)
+        seen.add('edited')
         pl = 'done'
       }
       break
@@ -157,8 +158,68 @@ function playlistsScreen() {
       break
     }
     case 'done':
+      pl = 'sync'
+      break
+    case 'sync':
+      syncScreen()
+      break
+  }
+}
+
+// Sync screen (task 6.3). The dry-run sync the Rust side starts shows up here with its output.
+// New user: then a real sync is started from the screen and cancelled while it runs.
+let sy = 'nav'
+let syncTicks = 0
+
+function syncScreen() {
+  switch (sy) {
+    case 'nav':
+      if (click('[data-nav="sync"]')) sy = 'first'
+      break
+    case 'first': {
+      const done = find('[data-sync-state="finished"] [data-job-finished]')
+      if (!done) break
+      note(`sync: first job: ${text(done)}`)
+      // textContent: the details are folded away, and innerText of hidden text is empty.
+      const log = find('[data-sync-log]')
+      if (log) note(`sync: details: ${(log.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 300)}`)
+      sy = seen.has('edited') ? 'start' : 'finish'
+      break
+    }
+    case 'start':
+      if (click('[data-start-sync]')) {
+        sy = 'running'
+        syncTicks = 0
+      }
+      break
+    case 'running': {
+      const state = find('[data-sync-state]')?.getAttribute('data-sync-state')
+      const error = find('[data-sync-error]')
+      if (error) {
+        note(`sync: start failed: ${text(error)}`)
+        sy = 'finish'
+      } else if (state === 'finished') {
+        note(`sync: finished before the cancel: ${text(find('[data-job-finished]')!)}`)
+        sy = 'finish'
+      } else if (state === 'running' && (find('[data-track-row]') || ++syncTicks >= 10)) {
+        note(`sync: running: ${text(find('[data-sync-progress]')!)}`)
+        if (click('[data-cancel-sync]')) sy = 'cancelling'
+      }
+      break
+    }
+    case 'cancelling': {
+      const done = find('[data-sync-state="finished"] [data-job-finished]')
+      if (done) {
+        note(`sync: cancelled: ${text(done)}`)
+        const rows = find('[data-track-rows]')
+        if (rows) note(`sync: rows: ${text(rows)}`)
+        sy = 'finish'
+      }
+      break
+    }
+    case 'finish':
       if (click('[data-nav="home"]')) {
-        pl = 'finished'
+        sy = 'finished'
         ;(window as unknown as { __waxSmokeDone: boolean }).__waxSmokeDone = true
       }
       break

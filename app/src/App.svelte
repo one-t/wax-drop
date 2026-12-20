@@ -2,7 +2,9 @@
   import Home from './Home.svelte'
   import Playlists from './Playlists.svelte'
   import Setup from './Setup.svelte'
+  import Sync from './Sync.svelte'
   import { getSettings, type AppSettings } from './engine'
+  import { job, startSync } from './job.svelte'
 
   // First launch (no finished setup in app.json) opens the setup screens (task 6.1).
   let settings = $state<AppSettings | null>(null)
@@ -11,11 +13,18 @@
 
   const screens = [
     ['home', 'Home'],
+    ['sync', 'Sync'],
     ['playlists', 'Playlists'],
   ] as const
   let screen = $state<(typeof screens)[number][0]>('home')
   // Bumped when the Playlists screen changes the config, so Home shows the new list.
   let refresh = $state(0)
+
+  // Home's Sync now opens the Sync screen and starts the sync there (task 6.3).
+  function syncFromHome() {
+    screen = 'sync'
+    if (!job.running) startSync()
+  }
 
   getSettings()
     .then((s) => (settings = s))
@@ -50,7 +59,8 @@
         <button data-nav={id} class={{ current: screen === id }} onclick={() => (screen = id)}>{name}</button>
       {/each}
     </nav>
-    <div class="screen" hidden={screen !== 'home'}><Home {justSetUp} {refresh} /></div>
+    <div class="screen" hidden={screen !== 'home'}><Home {justSetUp} {refresh} onSync={syncFromHome} /></div>
+    <div class="screen" hidden={screen !== 'sync'}><Sync /></div>
     <div class="screen" hidden={screen !== 'playlists'}><Playlists onChange={() => refresh++} /></div>
   </div>
 {/if}
