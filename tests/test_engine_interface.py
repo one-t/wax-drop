@@ -548,3 +548,37 @@ def test_dumps_round_trips_odd_shapes():
     for data in ({}, {"playlist": []}, {"a": {"nested": 1}, "playlist": [{"url": "u", "label": "L"}]},
                  {"playlist": [{"url": "u", "tags": ["x"]}]}):
         assert tomllib.loads(configedit.dumps(data)) == data
+
+
+# ------------------------------------------------------------------ Windows pipes (#32)
+
+ODD_TITLE = "Song \u2713 \u2192 \U0001f3b5 \u6771\u4eac"  # none of these exist in cp1252
+
+
+def test_json_and_events_are_ascii_for_cp1252_pipes(env):
+    env.playlist = [{"id": "aaaaaaaaaaa", "title": ODD_TITLE, "channel": "C", "thumbnail": None}]
+    sync = run("sync", "--events")
+    assert sync.exit_code == 0, sync.output
+    assert sync.stdout.isascii()
+    assert any(e.get("title") == ODD_TITLE for e in events_of(sync))
+    tracks = run("tracks", "--json").stdout
+    assert tracks.isascii()
+    assert json.loads(tracks)[0]["title"] == ODD_TITLE
+
+
+def test_real_engine_under_cp1252_stdout(tmp_path):
+    """The engine as a real process with a cp1252 stdout, like a pipe on Windows."""
+    import os
+    import subprocess
+    import sys
+    (tmp_path / "config.toml").write_text(
+        f'[[playlist]]\nurl = "https://www.youtube.com/playlist?list=PLA"\nlabel = "{ODD_TITLE}"\n',
+        encoding="utf-8",
+    )
+    proc = subprocess.run(
+        [sys.executable, "-m", "auto_dj", "config", "show", "--json"],
+        capture_output=True,
+        env={**os.environ, "AUTO_DJ_HOME": str(tmp_path), "PYTHONIOENCODING": "cp1252"},
+    )
+    assert proc.returncode == 0, proc.stderr.decode("utf-8", "replace")
+    assert json.loads(proc.stdout.decode("ascii"))["playlists"][0]["label"] == ODD_TITLE

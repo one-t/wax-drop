@@ -206,7 +206,8 @@ def _follow(path: Path, n: int):
 
 
 def _print_json(data):
-    click.echo(json.dumps(data, ensure_ascii=False, indent=2))
+    # ASCII-escaped: a pipe on Windows is cp1252 and would crash on emoji in a title (#32)
+    click.echo(json.dumps(data, indent=2))
 
 
 def _track_files(folder: Path) -> dict[str, Path]:
