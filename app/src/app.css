@@ -36,3 +36,260 @@ h2 {
   font-family: var(--font-display);
   font-weight: 600;
 }
+
+/* Shared components (task 6.10, design/list-redesign.html). Screens use these classes; a screen's
+   own <style> only adds layout that belongs to that screen. */
+
+/* Screen frame: title row at the top, content below; `.page.fill` keeps the page to the window
+   height so its `.scroll` list scrolls inside the window. */
+.page {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  padding: 0 26px 22px;
+}
+.page.fill {
+  height: 100%;
+  min-height: 0;
+}
+.top {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 22px 0 14px;
+}
+.top h1 {
+  margin: 0;
+  font-size: 26px;
+}
+.sub {
+  color: var(--muted);
+  font-size: 13px;
+  margin-top: 4px;
+}
+
+.btn {
+  background: var(--track);
+  color: var(--fg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 7px 14px;
+  font: inherit;
+  cursor: pointer;
+}
+.btn.primary {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--accent);
+  font-weight: 600;
+  padding: 9px 16px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.15),
+    0 3px 10px rgba(0, 0, 0, 0.4);
+}
+.btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 16px 20px;
+  margin-bottom: 14px;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.stat {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.stat .n {
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.stat .l {
+  font-size: 12px;
+  color: var(--muted);
+}
+.stat.good .n {
+  color: var(--good);
+}
+.stat.bad .n {
+  color: var(--bad);
+}
+
+.tools {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.search {
+  flex: 1;
+  min-width: 160px;
+  max-width: 320px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 12px;
+  color: var(--fg);
+  font: inherit;
+}
+.seg {
+  display: flex;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 2px;
+}
+.seg button {
+  background: none;
+  border: 0;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  padding: 6px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.seg button.on {
+  background: var(--track);
+  color: var(--fg);
+}
+
+/* A list or table that scrolls inside the window. */
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.bar {
+  height: 6px;
+  background: var(--track);
+  border-radius: 99px;
+  overflow: hidden;
+}
+.bar i {
+  display: block;
+  height: 100%;
+  background: var(--good);
+  border-radius: 99px;
+  opacity: 0.85;
+}
+
+.pill {
+  display: inline-block;
+  font-size: 12px;
+  padding: 3px 9px;
+  border-radius: 99px;
+  white-space: nowrap;
+}
+.pill.done {
+  background: var(--good-soft);
+  color: var(--good);
+}
+.pill.fail {
+  background: var(--bad-soft);
+  color: var(--bad);
+}
+.pill.rem {
+  background: var(--track);
+  color: var(--muted);
+}
+
+/* Data tables: tabular numbers, sticky header, row hover, dimmed zeros, red failures, totals row. */
+table.data {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+table.data th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--card);
+  text-align: right;
+  font-weight: 500;
+  font-size: 12px;
+  color: var(--muted);
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+table.data th button {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+table.data th.sorted {
+  color: var(--fg);
+}
+table.data th.sorted button::after {
+  content: ' ↓';
+}
+table.data td {
+  padding: 8px 16px;
+  border-top: 1px solid var(--line);
+  text-align: right;
+}
+table.data th:first-child,
+table.data td:first-child {
+  text-align: left;
+}
+table.data tbody tr:first-child td {
+  border-top: 0;
+}
+table.data tbody tr:hover,
+.row:hover {
+  background: rgba(255, 255, 255, 0.025);
+}
+table.data td.z {
+  color: #5b6168;
+}
+table.data td.f {
+  color: var(--bad);
+  font-weight: 600;
+}
+table.data tfoot td {
+  position: sticky;
+  bottom: 0;
+  background: #20252a;
+  border-top: 1px solid var(--line);
+  font-weight: 600;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+.muted {
+  color: var(--muted);
+}
+.good {
+  color: var(--good);
+}
+.bad {
+  color: var(--bad);
+}
