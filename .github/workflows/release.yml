@@ -85,8 +85,16 @@ jobs:
             printf '{"plugins":{"updater":{"pubkey":"%s"}}}' "$(cat ../dry-run-key/dry.key.pub)" > ../verify-conf.json
           fi
           if [ "$RUNNER_OS" = Windows ]; then bundles=nsis; else bundles=app,dmg; fi
-          npx tauri build --ci --bundles "$bundles" \
-            --config src-tauri/tauri.release.conf.json --config "{\"version\":\"$VERSION\"}"
+          # On the Intel mac runner the dmg step sometimes fails with `hdiutil: couldn't eject
+          # "diskN" - Resource busy`; a second try (cargo build cached, only bundling repeats) passes.
+          for attempt in 1 2 3; do
+            npx tauri build --ci --bundles "$bundles" \
+              --config src-tauri/tauri.release.conf.json --config "{\"version\":\"$VERSION\"}" && break
+            [ "$attempt" -lt 3 ] && [ "$RUNNER_OS" = macOS ] || exit 1
+            echo "::warning::tauri build attempt $attempt failed; retrying"
+            hdiutil info | grep -o '/Volumes/.*' | while read -r v; do hdiutil detach -force "$v" || true; done
+            sleep 15
+          done
       - name: Stage the release files
         run: |
           b=app/src-tauri/target/release/bundle
