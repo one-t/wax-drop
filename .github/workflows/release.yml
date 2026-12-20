@@ -1,0 +1,195 @@
+name: Release
+
+# Task 8.2 (design.md, decision 10). A `v*` tag builds Wax Drop on the three runners, signs the
+# update bundles with the updater key (GitHub secrets TAURI_SIGNING_PRIVATE_KEY and
+# TAURI_SIGNING_PRIVATE_KEY_PASSWORD) and publishes a GitHub release with the installers, the update
+# bundles and latest.json. Pull requests that touch the release files, and manual runs, do the same
+# build as a dry run: version 0.2.0-rc1, signed with a throwaway key, nothing published.
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - packaging/**
+      - app/src-tauri/tauri.conf.json
+      - app/src-tauri/tauri.release.conf.json
+  workflow_dispatch:
+
+env:
+  DRY_RUN_VERSION: 0.2.0-rc1
+
+jobs:
+  build:
+    name: build (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macos-arm64, os: macos-latest, arch: aarch64 }
+          - { name: macos-x64, os: macos-15-intel, arch: x64 }
+          - { name: windows-x64, os: windows-latest, arch: x64 }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then v="${GITHUB_REF_NAME#v}"; else v="$DRY_RUN_VERSION"; fi
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+          echo "Building Wax Drop $v (ref $GITHUB_REF)"
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - run: uv run --extra dev pytest -q
+      - run: uv run --extra build pyinstaller packaging/auto-dj.spec --noconfirm
+      - name: Smoke-test the frozen engine
+        env:
+          AUTO_DJ_HOME: ${{ runner.temp }}/auto-dj-home
+        run: |
+          exe=dist/auto-dj/auto-dj
+          if [ "$RUNNER_OS" = Windows ]; then exe=dist/auto-dj/auto-dj.exe; fi
+          "$exe" --version
+          # doctor exits 2 when yt-dlp/ffmpeg are not installed on the runner; the JSON must still be complete.
+          set +e; "$exe" doctor --json > doctor.json; code=$?; set -e
+          [ "$code" -eq 0 ] || [ "$code" -eq 2 ]
+          uv run python -c "import json; d = json.load(open('doctor.json')); assert set(d['tools']) == {'yt-dlp', 'ffmpeg', 'ffprobe', 'deno'}, d; print('doctor --json ok')"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/src-tauri
+      - run: npm ci
+        working-directory: app
+      - name: tauri build (signed update bundles)
+        working-directory: app
+        env:
+          RELEASE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            if [ -z "$RELEASE_KEY" ]; then
+              echo "::error::The TAURI_SIGNING_PRIVATE_KEY secret is not set (see issue #22)."; exit 1
+            fi
+            export TAURI_SIGNING_PRIVATE_KEY="$RELEASE_KEY" TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$RELEASE_KEY_PASSWORD"
+            cp src-tauri/tauri.conf.json ../verify-conf.json
+          else
+            # Dry run: a throwaway key, so signing and the signature check still run for real.
+            mkdir -p ../dry-run-key
+            npx tauri signer generate --ci -w ../dry-run-key/dry.key -p dry-run
+            export TAURI_SIGNING_PRIVATE_KEY="$(cat ../dry-run-key/dry.key)" TAURI_SIGNING_PRIVATE_KEY_PASSWORD=dry-run
+            printf '{"plugins":{"updater":{"pubkey":"%s"}}}' "$(cat ../dry-run-key/dry.key.pub)" > ../verify-conf.json
+          fi
+          if [ "$RUNNER_OS" = Windows ]; then bundles=nsis; else bundles=app,dmg; fi
+          npx tauri build --ci --bundles "$bundles" \
+            --config src-tauri/tauri.release.conf.json --config "{\"version\":\"$VERSION\"}"
+      - name: Stage the release files
+        run: |
+          b=app/src-tauri/target/release/bundle
+          mkdir -p staged
+          if [ "$RUNNER_OS" = Windows ]; then
+            cp "$b/nsis/Wax Drop_${VERSION}_x64-setup.exe" "staged/Wax.Drop_${VERSION}_x64-setup.exe"
+            cp "$b/nsis/Wax Drop_${VERSION}_x64-setup.exe.sig" "staged/Wax.Drop_${VERSION}_x64-setup.exe.sig"
+          else
+            # Both Macs make "Wax Drop.app.tar.gz"; the arch in the name keeps them apart.
+            cp "$b/macos/Wax Drop.app.tar.gz" "staged/Wax.Drop_${VERSION}_${{ matrix.arch }}.app.tar.gz"
+            cp "$b/macos/Wax Drop.app.tar.gz.sig" "staged/Wax.Drop_${VERSION}_${{ matrix.arch }}.app.tar.gz.sig"
+            cp "$b/dmg/Wax Drop_${VERSION}_${{ matrix.arch }}.dmg" "staged/Wax.Drop_${VERSION}_${{ matrix.arch }}.dmg"
+          fi
+          ls -la staged
+      - name: Update bundle signatures match the signing key
+        working-directory: app/src-tauri
+        run: |
+          for f in ../../staged/*.app.tar.gz ../../staged/*-setup.exe; do
+            [ -e "$f" ] || continue
+            cargo run -q -p wax-drop-updater-key --bin verify-update-sig -- "$f" --config ../../verify-conf.json
+          done
+      - name: The macOS installer opens and its app is ad-hoc signed with the engine inside
+        if: runner.os == 'macOS'
+        env:
+          AUTO_DJ_HOME: ${{ runner.temp }}/auto-dj-home-dmg
+        run: |
+          mnt="$RUNNER_TEMP/wax-drop-dmg"
+          hdiutil attach -nobrowse -readonly -mountpoint "$mnt" "staged/Wax.Drop_${VERSION}_${{ matrix.arch }}.dmg"
+          app="$mnt/Wax Drop.app"
+          ls "$mnt"
+          plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist" | tee bundle-version.txt
+          grep -qx "$VERSION" bundle-version.txt
+          codesign -dv "$app" 2>&1 | tee codesign.txt
+          grep -q 'Signature=adhoc' codesign.txt
+          codesign --verify --deep --strict --verbose=2 "$app"
+          "$app/Contents/Resources/engine/auto-dj" --version
+          lipo -archs "$app/Contents/MacOS/"* 
+          hdiutil detach "$mnt"
+      - name: The Windows installer installs silently with the engine inside
+        if: runner.os == 'Windows'
+        env:
+          AUTO_DJ_HOME: ${{ runner.temp }}/auto-dj-home-nsis
+        run: |
+          "staged/Wax.Drop_${VERSION}_x64-setup.exe" /S
+          dir="$LOCALAPPDATA/Wax Drop"
+          ls -la "$dir" "$dir/engine" | head -20
+          "$dir/engine/auto-dj.exe" --version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.name }}
+          path: staged/
+          retention-days: 14
+
+  release:
+    name: latest.json and the GitHub release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: release
+          merge-multiple: true
+      - name: latest.json
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then v="${GITHUB_REF_NAME#v}"; else v="$DRY_RUN_VERSION"; fi
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+          python3 packaging/latest_json.py release "$v" "$GITHUB_REPOSITORY" \
+            --notes "Wax Drop $v: https://github.com/$GITHUB_REPOSITORY/releases/tag/v$v"
+          cat release/latest.json
+          ls -la release
+      - name: Release notes
+        run: |
+          {
+            echo "## Download"
+            echo
+            echo "- **Mac with Apple silicon (M1 or newer):** \`Wax.Drop_${VERSION}_aarch64.dmg\`"
+            echo "- **Mac with an Intel processor:** \`Wax.Drop_${VERSION}_x64.dmg\`"
+            echo "- **Windows 10 or 11:** \`Wax.Drop_${VERSION}_x64-setup.exe\`"
+            echo
+            if [ -f app/docs/how-to-open.md ]; then
+              echo "Wax Drop isn't signed by Apple or Microsoft yet, so your computer will warn you the first time."
+              echo "[How to open it](https://github.com/$GITHUB_REPOSITORY/blob/v$VERSION/app/docs/how-to-open.md)"
+            fi
+          } > notes.md
+          cat notes.md
+      - uses: actions/upload-artifact@v4
+        if: github.ref_type != 'tag'
+        with:
+          name: dry-run-release
+          path: |
+            release/latest.json
+            notes.md
+          retention-days: 14
+      - name: Publish the GitHub release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Not a pre-release, even for -rc tags: the app's updater reads releases/latest, which
+          # skips pre-releases.
+          gh release create "$GITHUB_REF_NAME" --title "Wax Drop $VERSION" --notes-file notes.md --latest \
+            release/*.dmg release/*.app.tar.gz release/*-setup.exe release/latest.json
