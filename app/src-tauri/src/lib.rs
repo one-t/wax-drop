@@ -67,6 +67,8 @@ const QUERY_COMMANDS: &[&[&str]] = &[
   &["retry"],
   // `--json` first: `logs --follow` never ends.
   &["logs", "--json"],
+  // Lists orphaned files without deleting (asks YouTube, takes no lock); deleting is a job.
+  &["prune", "--list"],
   &["config", "show"],
   &["config", "set"],
   &["playlist", "probe"],

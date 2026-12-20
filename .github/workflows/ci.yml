@@ -172,6 +172,8 @@ jobs:
           grep 'setup: logs:' tauri-dev.log
           grep -q 'logs: during sync: .*A sync is running.*Playlist: TF2 Smoke' tauri-dev.log
           grep -q 'logs: after sync: .*Sync started.*Playlist: TF2 Smoke' tauri-dev.log
+          # Prune screen (task 6.7): the new playlist has nothing to clean up.
+          grep -q 'prune: list: .*Nothing to clean up' tauri-dev.log
           grep -q 'Sync started' "$AUTO_DJ_HOME/sync.log"
           exe=../dist/auto-dj/auto-dj
           if [ "$RUNNER_OS" = Windows ]; then exe=../dist/auto-dj/auto-dj.exe; fi
@@ -217,6 +219,9 @@ jobs:
           echo mp3 > "$RUNNER_TEMP/existing-music/Existing TF2/Title aaaaaaaaaaa.mp3"
           # A finished MP3 named like the engine names them, for the Track list (task 6.5).
           echo mp3 > "$RUNNER_TEMP/existing-music/Existing TF2/bbbbbbbbbbb_Title bbbbbbbbbbb.mp3"
+          # Two more MP3s whose videos are not in the playlist, for the Prune screen (task 6.7).
+          echo mp3 > "$RUNNER_TEMP/existing-music/Existing TF2/yyyyyyyyyyy_Removed Y.mp3"
+          echo mp3 > "$RUNNER_TEMP/existing-music/Existing TF2/zzzzzzzzzzz_Removed Z.mp3"
           # Logs written by the CLI, for the Logs screen (task 6.6).
           printf 'Old CLI sync line\n' > "$AUTO_DJ_HOME/sync.log"
           printf '[2026-12-19T10:00:00+00:00] ccccccccccc: Video unavailable\n' > "$AUTO_DJ_HOME/errors.log"
@@ -250,6 +255,23 @@ jobs:
           grep -q 'logs: shown: .*Sync log Old CLI sync line Errors .*Title ccccccccccc Video unavailable' tauri-dev-existing.log
           grep -q 'logs: errors only: .*2026.*Title ccccccccccc Video unavailable' tauri-dev-existing.log
           if grep 'logs: errors only:' tauri-dev-existing.log | grep -q 'Old CLI sync line'; then echo 'errors only still shows the sync log'; exit 1; fi
+          # Prune screen (task 6.7): four orphaned MP3s listed; two are ticked, one confirmation
+          # states the count, and only those two files are deleted.
+          grep 'setup: prune:' tauri-dev-existing.log
+          # (File order differs: Windows sorts names without regard to case.)
+          grep 'prune: list: .*Select all (4) Existing TF2' tauri-dev-existing.log > prune-list.txt
+          grep 'prune: after: .*Select all (2) Existing TF2' tauri-dev-existing.log > prune-after.txt
+          for f in 'Title aaaaaaaaaaa.mp3' 'bbbbbbbbbbb_Title bbbbbbbbbbb.mp3' 'yyyyyyyyyyy_Removed Y.mp3' 'zzzzzzzzzzz_Removed Z.mp3'; do
+            grep -qF "$f" prune-list.txt
+          done
+          grep -q 'prune: asks: Delete 2 files from your music folder?' tauri-dev-existing.log
+          grep -q 'prune: result: Deleted 2 files\.' tauri-dev-existing.log
+          for f in 'Title aaaaaaaaaaa.mp3' 'bbbbbbbbbbb_Title bbbbbbbbbbb.mp3'; do
+            grep -qF "$f" prune-after.txt
+          done
+          if grep 'prune: after:' tauri-dev-existing.log | grep -q 'Removed Y\|Removed Z'; then echo 'pruned files still listed'; exit 1; fi
+          test ! -e "$RUNNER_TEMP/existing-music/Existing TF2/yyyyyyyyyyy_Removed Y.mp3"
+          test ! -e "$RUNNER_TEMP/existing-music/Existing TF2/zzzzzzzzzzz_Removed Z.mp3"
           # Playlists screen (task 6.2): removing asks first, then the playlist is gone from the
           # config and its folder and MP3 stay on disk.
           grep -q 'playlists: remove asks: Stop syncing Existing TF2? Its folder and MP3s stay' tauri-dev-existing.log

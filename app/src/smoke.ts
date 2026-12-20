@@ -199,6 +199,64 @@ function logsScreen() {
   }
 }
 
+// Prune screen (task 6.7), after Logs. New user: nothing to prune. Existing library: four orphaned
+// MP3s (CI writes two extra ones, yyyyyyyyyyy and zzzzzzzzzzz); those two are ticked and deleted
+// after the confirmation, and CI checks only their files are gone.
+let pr = 'nav'
+let pruneTicks = 0
+
+function pruneScreen() {
+  const error = find('[data-prune-error], [data-prune-load-error]')
+  if (error) {
+    // Move on so the walk (and CI) doesn't hang; the CI greps then fail on the missing notes.
+    once(`prune-error:${pr}`, `prune: ${pr} failed: ${text(error)}`)
+    pr = 'done'
+    return
+  }
+  switch (pr) {
+    case 'nav':
+      if (click('[data-nav="prune"]')) pr = 'list'
+      break
+    case 'list': {
+      if (!find('[data-orphan], [data-no-orphans], [data-prune-empty]')) break
+      note(`prune: list: ${text(find('[data-prune]')!)}`)
+      pr = find('[data-orphan="yyyyyyyyyyy"]') ? 'select' : 'done'
+      break
+    }
+    case 'select':
+      if (click('[data-orphan="yyyyyyyyyyy"] input') && click('[data-orphan="zzzzzzzzzzz"] input')) pr = 'delete'
+      break
+    case 'delete':
+      // Disabled while another job runs; tried again every tick.
+      if (click('[data-prune-delete]')) pr = 'confirm'
+      break
+    case 'confirm': {
+      const ask = find('[data-prune-confirm]')
+      if (ask) {
+        note(`prune: asks: ${text(ask)}`)
+        if (click('[data-confirm-prune]')) pr = 'wait'
+      }
+      break
+    }
+    case 'wait': {
+      const result = find('[data-prune-result]')
+      if (result) {
+        note(`prune: result: ${text(result)}`)
+        pr = 'after'
+        pruneTicks = 0
+      }
+      break
+    }
+    case 'after':
+      // The list is read again after the job; the deleted files must be gone from it.
+      if (!find('[data-orphan="yyyyyyyyyyy"]') || ++pruneTicks >= 30) {
+        note(`prune: after: ${text(find('[data-prune]')!)}`)
+        pr = 'done'
+      }
+      break
+  }
+}
+
 // Playlists screen (task 6.2), after setup. New user (TF2 added in setup): an invalid link and the
 // already-added playlist are refused, then TF2 is renamed and limited to 5 videos. Existing
 // library ("Existing TF2"): the playlist is removed after the confirmation. Then the Sync screen
@@ -210,6 +268,7 @@ function playlistsScreen() {
   if (lib !== 'done') return libraryScreen()
   if (tr !== 'done') return tracksScreen()
   if (lg !== 'done') return logsScreen()
+  if (pr !== 'done') return pruneScreen()
   const error = find(add + '[data-playlist-error]')
   const rowError = find('[data-row-error]')
   if (rowError) once(`row-error:${pl}`, `playlists: ${pl} failed: ${text(rowError)}`)
