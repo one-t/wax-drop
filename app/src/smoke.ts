@@ -82,7 +82,12 @@ let lib = 'nav'
 
 function libraryScreen() {
   const error = find('[data-retry-error]')
-  if (error) once('retry-error', `library: retry failed: ${text(error)}`)
+  if (error) {
+    // Move on so the walk (and CI) doesn't hang; the CI greps then fail on the missing notes.
+    once('retry-error', `library: retry failed: ${text(error)}`)
+    lib = 'done'
+    return
+  }
   switch (lib) {
     case 'nav':
       if (click('[data-nav="library"]')) lib = 'counts'
