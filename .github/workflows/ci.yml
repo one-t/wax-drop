@@ -211,7 +211,11 @@ jobs:
           if [ "$RUNNER_OS" = macOS ]; then
             grep -l -- '--autostart' ~/Library/LaunchAgents/*.plist
           else
-            MSYS_NO_PATHCONV=1 reg query 'HKCU\Software\Microsoft\Windows\CurrentVersion\Run' | tee login-item.txt
+            uv run python - <<'PY' | tee login-item.txt
+          import winreg
+          k = winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run")
+          print("Run values:", [winreg.EnumValue(k, i)[:2] for i in range(winreg.QueryInfoKey(k)[1])])
+          PY
             grep -q -- '--autostart' login-item.txt
           fi
           # Library screen (task 6.4): the new playlist's counts, nothing failed yet.
@@ -398,7 +402,11 @@ jobs:
           if [ "$RUNNER_OS" = macOS ]; then
             if grep -l -- '--autostart' ~/Library/LaunchAgents/*.plist; then echo 'login item still there'; exit 1; fi
           else
-            MSYS_NO_PATHCONV=1 reg query 'HKCU\Software\Microsoft\Windows\CurrentVersion\Run' | tee login-item.txt
+            uv run python - <<'PY' | tee login-item.txt
+          import winreg
+          k = winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run")
+          print("Run values:", [winreg.EnumValue(k, i)[:2] for i in range(winreg.QueryInfoKey(k)[1])])
+          PY
             if grep -q -- '--autostart' login-item.txt; then echo 'login item still there'; exit 1; fi
           fi
           "$exe" schedule status --json | tee schedule-after.json
