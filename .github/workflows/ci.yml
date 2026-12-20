@@ -208,7 +208,7 @@ jobs:
           if [ "$RUNNER_OS" = macOS ]; then
             grep -l -- '--autostart' ~/Library/LaunchAgents/*.plist
           else
-            pwsh -NoProfile -Command "(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').'Wax Drop'" | tee login-item.txt
+            pwsh -NoProfile -Command "Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' | Format-List | Out-String -Width 4096" | tee login-item.txt
             grep -q -- '--autostart' login-item.txt
           fi
           # Library screen (task 6.4): the new playlist's counts, nothing failed yet.
@@ -395,7 +395,7 @@ jobs:
           if [ "$RUNNER_OS" = macOS ]; then
             if grep -l -- '--autostart' ~/Library/LaunchAgents/*.plist; then echo 'login item still there'; exit 1; fi
           else
-            pwsh -NoProfile -Command "(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').'Wax Drop'" | tee login-item.txt
+            pwsh -NoProfile -Command "Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' | Format-List | Out-String -Width 4096" | tee login-item.txt
             if grep -q -- '--autostart' login-item.txt; then echo 'login item still there'; exit 1; fi
           fi
           "$exe" schedule status --json | tee schedule-after.json
